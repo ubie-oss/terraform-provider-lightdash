@@ -48,3 +48,54 @@ func TestValidateOrganizationMemberRole(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateSpaceMemberRole(t *testing.T) {
+	tests := []struct {
+		name    string
+		value   types.String
+		wantErr bool
+	}{
+		{name: "viewer", value: types.StringValue("viewer"), wantErr: false},
+		{name: "editor", value: types.StringValue("editor"), wantErr: false},
+		{name: "admin", value: types.StringValue("admin"), wantErr: false},
+		{name: "mixed case is rejected", value: types.StringValue("Editor"), wantErr: true},
+		{name: "project role is rejected", value: types.StringValue("developer"), wantErr: true},
+		{name: "null is skipped", value: types.StringNull(), wantErr: false},
+		{name: "unknown is skipped", value: types.StringUnknown(), wantErr: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := validator.StringRequest{Path: path.Root("space_role"), ConfigValue: tt.value}
+			resp := &validator.StringResponse{}
+			ValidateSpaceMemberRole{}.ValidateString(context.Background(), req, resp)
+			if got := resp.Diagnostics.HasError(); got != tt.wantErr {
+				t.Errorf("HasError() = %v, want %v (diagnostics: %v)", got, tt.wantErr, resp.Diagnostics)
+			}
+		})
+	}
+}
+
+func TestValidateResultsCacheTTL(t *testing.T) {
+	tests := []struct {
+		name    string
+		value   types.Int64
+		wantErr bool
+	}{
+		{name: "minimum", value: types.Int64Value(60), wantErr: false},
+		{name: "maximum", value: types.Int64Value(2592000), wantErr: false},
+		{name: "below minimum", value: types.Int64Value(59), wantErr: true},
+		{name: "above maximum", value: types.Int64Value(2592001), wantErr: true},
+		{name: "null is the instance default", value: types.Int64Null(), wantErr: false},
+		{name: "unknown is skipped", value: types.Int64Unknown(), wantErr: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := validator.Int64Request{Path: path.Root("cache_ttl_seconds"), ConfigValue: tt.value}
+			resp := &validator.Int64Response{}
+			ValidateResultsCacheTTL{}.ValidateInt64(context.Background(), req, resp)
+			if got := resp.Diagnostics.HasError(); got != tt.wantErr {
+				t.Errorf("HasError() = %v, want %v (diagnostics: %v)", got, tt.wantErr, resp.Diagnostics)
+			}
+		})
+	}
+}
