@@ -25,17 +25,9 @@ import (
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/models"
 )
 
-type resultsCacheSettingsJSON struct {
-	ProjectUUID               string `json:"projectUuid"`
-	CacheEnabled              bool   `json:"cacheEnabled"`
-	CacheTtlSeconds           *int64 `json:"cacheTtlSeconds"`
-	CacheEnabledSetByInstance bool   `json:"cacheEnabledSetByInstance"`
-	InstanceDefaultTtlSeconds int64  `json:"instanceDefaultTtlSeconds"`
-}
-
 type resultsCacheSettingsV1Response struct {
-	Results resultsCacheSettingsJSON `json:"results"`
-	Status  string                   `json:"status"`
+	Results models.ResultsCacheSettings `json:"results"`
+	Status  string                      `json:"status"`
 }
 
 func GetResultsCacheSettingsV1(c *api.Client, projectUuid string) (*models.ResultsCacheSettings, error) {
@@ -89,15 +81,9 @@ func unmarshalResultsCacheSettings(body []byte) (*models.ResultsCacheSettings, e
 	if response.Status != "ok" {
 		return nil, fmt.Errorf("unexpected response status: %s", response.Status)
 	}
-	settings := &models.ResultsCacheSettings{
-		ProjectUUID:               response.Results.ProjectUUID,
-		CacheEnabled:              response.Results.CacheEnabled,
-		CacheTtlSeconds:           response.Results.CacheTtlSeconds,
-		CacheEnabledSetByInstance: response.Results.CacheEnabledSetByInstance,
-		InstanceDefaultTtlSeconds: response.Results.InstanceDefaultTtlSeconds,
-	}
-	if settings.ProjectUUID == "" {
+	if response.Results.ProjectUUID == "" {
 		return nil, fmt.Errorf("project UUID is empty in results cache settings")
 	}
-	return settings, nil
+	settings := response.Results
+	return &settings, nil
 }

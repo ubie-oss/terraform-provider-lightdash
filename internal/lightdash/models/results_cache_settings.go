@@ -22,11 +22,11 @@ const (
 
 // ResultsCacheSettings is the project results-cache configuration returned by the API.
 type ResultsCacheSettings struct {
-	ProjectUUID               string
-	CacheEnabled              bool
-	CacheTtlSeconds           *int64
-	CacheEnabledSetByInstance bool
-	InstanceDefaultTtlSeconds int64
+	ProjectUUID               string `json:"projectUuid"`
+	CacheEnabled              bool   `json:"cacheEnabled"`
+	CacheTtlSeconds           *int64 `json:"cacheTtlSeconds"`
+	CacheEnabledSetByInstance bool   `json:"cacheEnabledSetByInstance"`
+	InstanceDefaultTtlSeconds int64  `json:"instanceDefaultTtlSeconds"`
 }
 
 // ResultsCacheSettingsUpdate is the PATCH body for results-cache settings.
