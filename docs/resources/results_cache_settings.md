@@ -3,12 +3,12 @@
 page_title: "lightdash_results_cache_settings Resource - lightdash"
 subcategory: ""
 description: |-
-  Manages the query results cache for one Lightdash project. Set whether caching is on and, optionally, how long cached results are kept. Leave the duration unset to use the instance-wide default. Destroying the resource resets the duration to that default and leaves the enabled flag as it is. When the instance itself forces caching on or off for every project, the enabled flag in this resource cannot change that, and Terraform reports a warning.
+  Manages the query results cache for one Lightdash project. Set whether caching is on and, optionally, how long cached results are kept. Leave the duration unset to use the instance-wide default. Destroying the resource resets the duration to that default and leaves the enabled flag as it is. When the instance itself forces caching on or off for every project, Terraform leaves that flag out of the update, keeps the configured value, and reports a warning.
 ---
 
 # lightdash_results_cache_settings (Resource)
 
-Manages the query results cache for one Lightdash project. Set whether caching is on and, optionally, how long cached results are kept. Leave the duration unset to use the instance-wide default. Destroying the resource resets the duration to that default and leaves the enabled flag as it is. When the instance itself forces caching on or off for every project, the enabled flag in this resource cannot change that, and Terraform reports a warning.
+Manages the query results cache for one Lightdash project. Set whether caching is on and, optionally, how long cached results are kept. Leave the duration unset to use the instance-wide default. Destroying the resource resets the duration to that default and leaves the enabled flag as it is. When the instance itself forces caching on or off for every project, Terraform leaves that flag out of the update, keeps the configured value, and reports a warning.
 
 ## Example Usage
 

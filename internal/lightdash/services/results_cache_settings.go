@@ -16,7 +16,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/api"
 	apiv1 "github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/api/v1"
@@ -36,17 +35,9 @@ func NewResultsCacheSettingsService(client *api.Client, projectUuid string) *Res
 }
 
 func (s *ResultsCacheSettingsService) GetResultsCacheSettings(ctx context.Context) (*models.ResultsCacheSettings, error) {
-	settings, err := apiv1.GetResultsCacheSettingsV1(s.client, s.projectUuid)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get results cache settings for project %s: %w", s.projectUuid, err)
-	}
-	return settings, nil
+	return apiv1.GetResultsCacheSettingsV1(s.client, s.projectUuid)
 }
 
 func (s *ResultsCacheSettingsService) UpdateResultsCacheSettings(ctx context.Context, update models.ResultsCacheSettingsUpdate) (*models.ResultsCacheSettings, error) {
-	settings, err := apiv1.UpdateResultsCacheSettingsV1(s.client, s.projectUuid, update)
-	if err != nil {
-		return nil, fmt.Errorf("failed to update results cache settings for project %s: %w", s.projectUuid, err)
-	}
-	return settings, nil
+	return apiv1.UpdateResultsCacheSettingsV1(s.client, s.projectUuid, update)
 }

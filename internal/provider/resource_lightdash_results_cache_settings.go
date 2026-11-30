@@ -131,21 +131,10 @@ func (r *resultsCacheSettingsResource) Create(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-
-	enabled := plan.CacheEnabled.ValueBool()
-	settings, err := r.service(plan.ProjectUUID.ValueString()).UpdateResultsCacheSettings(ctx, models.ResultsCacheSettingsUpdate{
-		CacheEnabled:    &enabled,
-		CacheTtlSeconds: int64PointerFromValue(plan.CacheTTLSeconds),
-	})
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Error updating results cache settings",
-			"Could not update results cache settings, unexpected error: "+err.Error(),
-		)
+	if err := r.applyResultsCache(ctx, &plan, &resp.Diagnostics); err != nil {
+		resp.Diagnostics.AddError("Error creating results cache settings", err.Error())
 		return
 	}
-	applyResultsCacheSettings(&plan, settings)
-	warnIfCacheEnabledSetByInstance(&resp.Diagnostics, settings)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -157,9 +146,6 @@ func (r *resultsCacheSettingsResource) Read(ctx context.Context, req resource.Re
 	}
 
 	projectUUID := state.ProjectUUID.ValueString()
-	if projectUUID == "" {
-		projectUUID = state.ID.ValueString()
-	}
 	settings, err := r.service(projectUUID).GetResultsCacheSettings(ctx)
 	if err != nil {
 		if errors.Is(err, api.ErrNotFound) {
@@ -183,22 +169,31 @@ func (r *resultsCacheSettingsResource) Update(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-
-	enabled := plan.CacheEnabled.ValueBool()
-	settings, err := r.service(plan.ProjectUUID.ValueString()).UpdateResultsCacheSettings(ctx, models.ResultsCacheSettingsUpdate{
-		CacheEnabled:    &enabled,
-		CacheTtlSeconds: int64PointerFromValue(plan.CacheTTLSeconds),
-	})
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Error updating results cache settings",
-			fmt.Sprintf("Could not update results cache settings for project %s, unexpected error: %s", plan.ProjectUUID.ValueString(), err.Error()),
-		)
+	if err := r.applyResultsCache(ctx, &plan, &resp.Diagnostics); err != nil {
+		resp.Diagnostics.AddError("Error updating results cache settings", err.Error())
 		return
 	}
-	applyResultsCacheSettings(&plan, settings)
-	warnIfCacheEnabledSetByInstance(&resp.Diagnostics, settings)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *resultsCacheSettingsResource) applyResultsCache(ctx context.Context, plan *resultsCacheSettingsResourceModel, diagnostics *diag.Diagnostics) error {
+	service := r.service(plan.ProjectUUID.ValueString())
+	current, err := service.GetResultsCacheSettings(ctx)
+	if err != nil {
+		return err
+	}
+	// The API returns 403 and skips the TTL when cacheEnabled disagrees with an instance-wide setting.
+	settings, err := service.UpdateResultsCacheSettings(ctx, resultsCacheSettingsUpdate(
+		plan.CacheEnabled.ValueBool(),
+		int64PointerFromValue(plan.CacheTTLSeconds),
+		current.CacheEnabledSetByInstance,
+	))
+	if err != nil {
+		return err
+	}
+	applyResultsCacheSettings(plan, settings)
+	warnIfCacheEnabledSetByInstance(diagnostics, settings)
+	return nil
 }
 
 func (r *resultsCacheSettingsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -211,7 +206,7 @@ func (r *resultsCacheSettingsResource) Delete(ctx context.Context, req resource.
 	// A null TTL selects the instance default. cache_enabled is left as it is,
 	// because the API keeps omitted fields and there is no separate "unset" for it.
 	_, err := r.service(state.ProjectUUID.ValueString()).UpdateResultsCacheSettings(ctx, models.ResultsCacheSettingsUpdate{})
-	if err != nil {
+	if err != nil && !errors.Is(err, api.ErrNotFound) {
 		resp.Diagnostics.AddError(
 			"Error deleting results cache settings",
 			fmt.Sprintf("Could not reset the results cache TTL for project %s, unexpected error: %s", state.ProjectUUID.ValueString(), err.Error()),
@@ -236,10 +231,25 @@ func (r *resultsCacheSettingsResource) service(projectUUID string) *services.Res
 	return services.NewResultsCacheSettingsService(r.client, projectUUID)
 }
 
+func resultsCacheSettingsUpdate(enabled bool, ttl *int64, setByInstance bool) models.ResultsCacheSettingsUpdate {
+	update := models.ResultsCacheSettingsUpdate{CacheTtlSeconds: ttl}
+	if !setByInstance {
+		value := enabled
+		update.CacheEnabled = &value
+	}
+	return update
+}
+
 func applyResultsCacheSettings(state *resultsCacheSettingsResourceModel, settings *models.ResultsCacheSettings) {
+	configuredEnabled := state.CacheEnabled
 	state.ID = types.StringValue(settings.ProjectUUID)
 	state.ProjectUUID = types.StringValue(settings.ProjectUUID)
-	state.CacheEnabled = types.BoolValue(settings.CacheEnabled)
+	// Keep the configured flag when the instance forces caching. Copying the forced value back would plan a change on every refresh.
+	if settings.CacheEnabledSetByInstance && !configuredEnabled.IsNull() && !configuredEnabled.IsUnknown() {
+		state.CacheEnabled = configuredEnabled
+	} else {
+		state.CacheEnabled = types.BoolValue(settings.CacheEnabled)
+	}
 	if settings.CacheTtlSeconds == nil {
 		state.CacheTTLSeconds = types.Int64Null()
 	} else {

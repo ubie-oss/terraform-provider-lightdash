@@ -3,3 +3,9 @@ resource "lightdash_results_cache_settings" "test" {
 
   cache_enabled = false
 }
+
+data "lightdash_results_cache_settings" "test" {
+  project_uuid = lightdash_results_cache_settings.test.project_uuid
+
+  depends_on = [lightdash_results_cache_settings.test]
+}

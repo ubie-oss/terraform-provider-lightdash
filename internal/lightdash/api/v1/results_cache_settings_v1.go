@@ -26,11 +26,11 @@ import (
 )
 
 type resultsCacheSettingsJSON struct {
-	ProjectUUID               string   `json:"projectUuid"`
-	CacheEnabled              bool     `json:"cacheEnabled"`
-	CacheTtlSeconds           *float64 `json:"cacheTtlSeconds"`
-	CacheEnabledSetByInstance bool     `json:"cacheEnabledSetByInstance"`
-	InstanceDefaultTtlSeconds float64  `json:"instanceDefaultTtlSeconds"`
+	ProjectUUID               string `json:"projectUuid"`
+	CacheEnabled              bool   `json:"cacheEnabled"`
+	CacheTtlSeconds           *int64 `json:"cacheTtlSeconds"`
+	CacheEnabledSetByInstance bool   `json:"cacheEnabledSetByInstance"`
+	InstanceDefaultTtlSeconds int64  `json:"instanceDefaultTtlSeconds"`
 }
 
 type resultsCacheSettingsV1Response struct {
@@ -38,29 +38,11 @@ type resultsCacheSettingsV1Response struct {
 	Status  string                   `json:"status"`
 }
 
-func (body resultsCacheSettingsJSON) toModel() (*models.ResultsCacheSettings, error) {
-	ttl, err := models.WholeSeconds(body.CacheTtlSeconds)
-	if err != nil {
-		return nil, fmt.Errorf("cacheTtlSeconds: %w", err)
-	}
-	instanceDefault, err := models.WholeSeconds(&body.InstanceDefaultTtlSeconds)
-	if err != nil || instanceDefault == nil {
-		return nil, fmt.Errorf("instanceDefaultTtlSeconds: %w", err)
-	}
-	return &models.ResultsCacheSettings{
-		ProjectUUID:               body.ProjectUUID,
-		CacheEnabled:              body.CacheEnabled,
-		CacheTtlSeconds:           ttl,
-		CacheEnabledSetByInstance: body.CacheEnabledSetByInstance,
-		InstanceDefaultTtlSeconds: *instanceDefault,
-	}, nil
-}
-
 func GetResultsCacheSettingsV1(c *api.Client, projectUuid string) (*models.ResultsCacheSettings, error) {
-	if strings.TrimSpace(projectUuid) == "" {
-		return nil, fmt.Errorf("project UUID is empty")
+	path, err := resultsCacheSettingsPath(c.HostUrl, projectUuid)
+	if err != nil {
+		return nil, err
 	}
-	path := fmt.Sprintf("%s/api/v1/projects/%s/results-cache-config", c.HostUrl, projectUuid)
 	req, err := http.NewRequest(http.MethodGet, path, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request for results cache settings: %w", err)
@@ -73,14 +55,14 @@ func GetResultsCacheSettingsV1(c *api.Client, projectUuid string) (*models.Resul
 }
 
 func UpdateResultsCacheSettingsV1(c *api.Client, projectUuid string, update models.ResultsCacheSettingsUpdate) (*models.ResultsCacheSettings, error) {
-	if strings.TrimSpace(projectUuid) == "" {
-		return nil, fmt.Errorf("project UUID is empty")
+	path, err := resultsCacheSettingsPath(c.HostUrl, projectUuid)
+	if err != nil {
+		return nil, err
 	}
 	marshalled, err := json.Marshal(update)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal results cache settings: %w", err)
 	}
-	path := fmt.Sprintf("%s/api/v1/projects/%s/results-cache-config", c.HostUrl, projectUuid)
 	req, err := http.NewRequest(http.MethodPatch, path, bytes.NewReader(marshalled))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request for updating results cache settings: %w", err)
@@ -92,6 +74,13 @@ func UpdateResultsCacheSettingsV1(c *api.Client, projectUuid string, update mode
 	return unmarshalResultsCacheSettings(body)
 }
 
+func resultsCacheSettingsPath(hostURL, projectUuid string) (string, error) {
+	if strings.TrimSpace(projectUuid) == "" {
+		return "", fmt.Errorf("project UUID is empty")
+	}
+	return fmt.Sprintf("%s/api/v1/projects/%s/results-cache-config", hostURL, projectUuid), nil
+}
+
 func unmarshalResultsCacheSettings(body []byte) (*models.ResultsCacheSettings, error) {
 	var response resultsCacheSettingsV1Response
 	if err := json.Unmarshal(body, &response); err != nil {
@@ -100,9 +89,12 @@ func unmarshalResultsCacheSettings(body []byte) (*models.ResultsCacheSettings, e
 	if response.Status != "ok" {
 		return nil, fmt.Errorf("unexpected response status: %s", response.Status)
 	}
-	settings, err := response.Results.toModel()
-	if err != nil {
-		return nil, err
+	settings := &models.ResultsCacheSettings{
+		ProjectUUID:               response.Results.ProjectUUID,
+		CacheEnabled:              response.Results.CacheEnabled,
+		CacheTtlSeconds:           response.Results.CacheTtlSeconds,
+		CacheEnabledSetByInstance: response.Results.CacheEnabledSetByInstance,
+		InstanceDefaultTtlSeconds: response.Results.InstanceDefaultTtlSeconds,
 	}
 	if settings.ProjectUUID == "" {
 		return nil, fmt.Errorf("project UUID is empty in results cache settings")

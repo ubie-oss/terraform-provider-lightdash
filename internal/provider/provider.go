@@ -162,6 +162,7 @@ func (p *lightdashProvider) DataSources(ctx context.Context) []func() datasource
 		NewProjectMembersDataSource,
 		NewProjectGroupAccessesDataSource,
 		NewProjectSchedulerSettingsDataSource,
+		NewResultsCacheSettingsDataSource,
 		NewProjectUpstreamDataSource,
 		NewSpacesDataSource,
 		NewSpaceDataSource,

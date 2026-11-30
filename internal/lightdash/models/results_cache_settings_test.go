@@ -43,18 +43,3 @@ func TestResultsCacheSettingsUpdateJSONBothFields(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
-
-func TestWholeSeconds(t *testing.T) {
-	if got, err := WholeSeconds(nil); err != nil || got != nil {
-		t.Fatalf("nil: got %v err %v", got, err)
-	}
-	value := 3600.0
-	got, err := WholeSeconds(&value)
-	if err != nil || got == nil || *got != 3600 {
-		t.Fatalf("3600: got %v err %v", got, err)
-	}
-	fraction := 3600.5
-	if _, err := WholeSeconds(&fraction); err == nil {
-		t.Fatal("expected a fractional TTL to be rejected")
-	}
-}

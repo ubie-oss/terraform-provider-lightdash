@@ -16,12 +16,10 @@ package provider
 
 import (
 	"context"
-	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/api"
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/models"
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/services"
@@ -42,6 +40,31 @@ func TestApplyResultsCacheSettingsNullTTL(t *testing.T) {
 	}
 	if state.InstanceDefaultTTLSeconds.ValueInt64() != 86400 || state.CacheEnabled.ValueBool() {
 		t.Fatalf("unexpected settings: %+v", state)
+	}
+}
+
+func TestResultsCacheSettingsUpdateOmitsEnabledWhenInstanceOwnsIt(t *testing.T) {
+	ttl := int64(3600)
+	owned := resultsCacheSettingsUpdate(true, &ttl, true)
+	if owned.CacheEnabled != nil || owned.CacheTtlSeconds == nil || *owned.CacheTtlSeconds != 3600 {
+		t.Fatalf("instance-owned update should send only the TTL, got %+v", owned)
+	}
+	normal := resultsCacheSettingsUpdate(false, nil, false)
+	if normal.CacheEnabled == nil || *normal.CacheEnabled || normal.CacheTtlSeconds != nil {
+		t.Fatalf("normal update should send the configured flag and a null TTL, got %+v", normal)
+	}
+}
+
+func TestApplyResultsCacheSettingsKeepsConfiguredEnabled(t *testing.T) {
+	state := resultsCacheSettingsResourceModel{CacheEnabled: types.BoolValue(true)}
+	applyResultsCacheSettings(&state, &models.ResultsCacheSettings{
+		ProjectUUID:               "project-1",
+		CacheEnabled:              false,
+		CacheEnabledSetByInstance: true,
+		InstanceDefaultTtlSeconds: 86400,
+	})
+	if !state.CacheEnabled.ValueBool() || !state.CacheEnabledSetByInstance.ValueBool() {
+		t.Fatalf("configured flag should stay when the instance forces caching, got %+v", state)
 	}
 }
 
@@ -121,6 +144,11 @@ func TestAccResultsCacheSettingsResource(t *testing.T) {
 					resource.TestCheckResourceAttr("lightdash_results_cache_settings.test", "project_uuid", *projectUUID),
 					resource.TestCheckResourceAttr("lightdash_results_cache_settings.test", "id", *projectUUID),
 					resource.TestCheckResourceAttrSet("lightdash_results_cache_settings.test", "instance_default_ttl_seconds"),
+					resource.TestCheckResourceAttr("data.lightdash_results_cache_settings.test", "cache_enabled", "true"),
+					resource.TestCheckResourceAttr("data.lightdash_results_cache_settings.test", "cache_ttl_seconds", "3600"),
+					resource.TestCheckResourceAttr("data.lightdash_results_cache_settings.test", "project_uuid", *projectUUID),
+					resource.TestCheckResourceAttr("data.lightdash_results_cache_settings.test", "id", *projectUUID),
+					resource.TestCheckResourceAttr("data.lightdash_results_cache_settings.test", "cache_enabled_set_by_instance", "false"),
 				),
 			},
 			{
@@ -128,6 +156,9 @@ func TestAccResultsCacheSettingsResource(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("lightdash_results_cache_settings.test", "cache_ttl_seconds", "7200"),
 					resource.TestCheckResourceAttr("lightdash_results_cache_settings.test", "cache_enabled", "true"),
+					resource.TestCheckResourceAttr("data.lightdash_results_cache_settings.test", "cache_ttl_seconds", "7200"),
+					resource.TestCheckResourceAttr("data.lightdash_results_cache_settings.test", "cache_enabled", "true"),
+					resource.TestCheckResourceAttr("data.lightdash_results_cache_settings.test", "cache_enabled_set_by_instance", "false"),
 				),
 			},
 			{
@@ -135,6 +166,9 @@ func TestAccResultsCacheSettingsResource(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("lightdash_results_cache_settings.test", "cache_enabled", "false"),
 					resource.TestCheckNoResourceAttr("lightdash_results_cache_settings.test", "cache_ttl_seconds"),
+					resource.TestCheckResourceAttr("data.lightdash_results_cache_settings.test", "cache_enabled", "false"),
+					resource.TestCheckNoResourceAttr("data.lightdash_results_cache_settings.test", "cache_ttl_seconds"),
+					resource.TestCheckResourceAttr("data.lightdash_results_cache_settings.test", "cache_enabled_set_by_instance", "false"),
 				),
 			},
 			{
@@ -142,20 +176,7 @@ func TestAccResultsCacheSettingsResource(t *testing.T) {
 				ResourceName:      "lightdash_results_cache_settings.test",
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateIdFunc: resultsCacheSettingsImportID,
 			},
 		},
 	})
-}
-
-func resultsCacheSettingsImportID(state *terraform.State) (string, error) {
-	res, ok := state.RootModule().Resources["lightdash_results_cache_settings.test"]
-	if !ok {
-		return "", fmt.Errorf("resource not found in state for import")
-	}
-	projectUUID := res.Primary.Attributes["project_uuid"]
-	if projectUUID == "" {
-		return "", fmt.Errorf("project_uuid is missing from state")
-	}
-	return projectUUID, nil
 }

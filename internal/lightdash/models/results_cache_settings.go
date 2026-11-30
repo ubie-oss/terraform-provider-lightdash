@@ -14,11 +14,6 @@
 
 package models
 
-import (
-	"fmt"
-	"math"
-)
-
 // Bounds reported by the Lightdash API for a project results-cache TTL.
 const (
 	MinResultsCacheTTLSeconds int64 = 60
@@ -40,17 +35,4 @@ type ResultsCacheSettings struct {
 type ResultsCacheSettingsUpdate struct {
 	CacheEnabled    *bool  `json:"cacheEnabled,omitempty"`
 	CacheTtlSeconds *int64 `json:"cacheTtlSeconds"`
-}
-
-// WholeSeconds converts an API number into a whole number of seconds.
-// A nil value stays nil. A fractional value is rejected.
-func WholeSeconds(value *float64) (*int64, error) {
-	if value == nil {
-		return nil, nil
-	}
-	if math.IsNaN(*value) || math.IsInf(*value, 0) || *value != math.Trunc(*value) {
-		return nil, fmt.Errorf("expected a whole number of seconds, got %v", *value)
-	}
-	seconds := int64(*value)
-	return &seconds, nil
 }

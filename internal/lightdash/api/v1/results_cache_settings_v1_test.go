@@ -61,3 +61,19 @@ func TestUnmarshalResultsCacheSettingsTTL(t *testing.T) {
 		t.Fatalf("unexpected settings: %+v", got)
 	}
 }
+
+func TestUnmarshalResultsCacheSettingsRejectsFractionalTTL(t *testing.T) {
+	raw := []byte(`{
+		"status": "ok",
+		"results": {
+			"projectUuid": "project-1",
+			"cacheEnabled": true,
+			"cacheTtlSeconds": 3600.5,
+			"cacheEnabledSetByInstance": false,
+			"instanceDefaultTtlSeconds": 86400
+		}
+	}`)
+	if _, err := unmarshalResultsCacheSettings(raw); err == nil {
+		t.Fatal("expected a fractional TTL to fail unmarshal")
+	}
+}
