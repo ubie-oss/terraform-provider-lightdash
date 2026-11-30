@@ -20,7 +20,7 @@ func TestUnmarshalResultsCacheSettings(t *testing.T) {
 	raw := []byte(`{
 		"status": "ok",
 		"results": {
-			"projectUuid": "9cc0bae8-f552-4ac0-bdcc-44933d7031ae",
+			"projectUuid": "11111111-1111-4111-8111-111111111111",
 			"cacheEnabled": false,
 			"cacheTtlSeconds": null,
 			"cacheEnabledSetByInstance": false,
@@ -34,7 +34,7 @@ func TestUnmarshalResultsCacheSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if got.ProjectUUID != "9cc0bae8-f552-4ac0-bdcc-44933d7031ae" || got.CacheEnabled || got.CacheTtlSeconds != nil {
+	if got.ProjectUUID != "11111111-1111-4111-8111-111111111111" || got.CacheEnabled || got.CacheTtlSeconds != nil {
 		t.Fatalf("unexpected settings: %+v", got)
 	}
 	if got.CacheEnabledSetByInstance || got.InstanceDefaultTtlSeconds != 86400 {
