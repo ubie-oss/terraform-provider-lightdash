@@ -1,0 +1,3 @@
+data "lightdash_results_cache_settings" "test" {
+  project_uuid = data.lightdash_project.test.project_uuid
+}

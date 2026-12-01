@@ -144,3 +144,54 @@ func (v ValidateOrganizationMemberRole) ValidateString(ctx context.Context, req 
 		)
 	}
 }
+
+// ValidateSpaceMemberRole accepts only the lowercase space role slugs the API stores.
+type ValidateSpaceMemberRole struct{}
+
+const spaceMemberRoleDescription = "must be one of: viewer, editor, admin"
+
+func (v ValidateSpaceMemberRole) Description(ctx context.Context) string {
+	return spaceMemberRoleDescription
+}
+
+func (v ValidateSpaceMemberRole) MarkdownDescription(ctx context.Context) string {
+	return spaceMemberRoleDescription
+}
+
+func (v ValidateSpaceMemberRole) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if !models.SpaceMemberRole(req.ConfigValue.ValueString()).IsValid() {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Invalid Space Role",
+			fmt.Sprintf("%s. Got: %q", spaceMemberRoleDescription, req.ConfigValue.ValueString()),
+		)
+	}
+}
+
+// ValidateResultsCacheTTL accepts a cache duration in seconds, or null for the instance default.
+type ValidateResultsCacheTTL struct{}
+
+func (v ValidateResultsCacheTTL) Description(ctx context.Context) string {
+	return fmt.Sprintf("must be a whole number of seconds from %d to %d", models.MinResultsCacheTTLSeconds, models.MaxResultsCacheTTLSeconds)
+}
+
+func (v ValidateResultsCacheTTL) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v ValidateResultsCacheTTL) ValidateInt64(ctx context.Context, req validator.Int64Request, resp *validator.Int64Response) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	seconds := req.ConfigValue.ValueInt64()
+	if seconds < models.MinResultsCacheTTLSeconds || seconds > models.MaxResultsCacheTTLSeconds {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Invalid results cache TTL",
+			fmt.Sprintf("%s. Got: %d", v.Description(ctx), seconds),
+		)
+	}
+}

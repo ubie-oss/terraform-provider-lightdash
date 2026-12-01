@@ -104,6 +104,19 @@ Contributions to the `terraform-provider-lightdash` are welcome! Check out our [
 
 ## Cautions
 
+### What Terraform manages
+
+This provider manages access and project settings:
+
+- Organization and project role assignments (`lightdash_organization_role_member`, `lightdash_project_role_member`, `lightdash_project_role_group`)
+- Groups and their members (`lightdash_group`)
+- Spaces and their access lists (`lightdash_space`)
+- Projects, agents, OAuth applications, user attributes, and project settings such as the scheduler timezone and results cache
+
+Charts, dashboards, and custom roles belong to the [Lightdash content-as-code workflow](https://docs.lightdash.com/workflow/content-as-code.md) (`lightdash download` and `lightdash upload`), not to this provider.
+
+Do not run `lightdash upload --organization` for users or groups that Terraform manages. An organization upload reconciles each user's full role set and never deletes resources, so the two tools would overwrite each other's changes.
+
 ### Group-level space access control is not recommended
 
 We advise against using group-level space access control at this time, as it requires further improvements to ensure optimal functionality.

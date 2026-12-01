@@ -26,6 +26,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/api"
@@ -178,6 +179,9 @@ func (r *spaceResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 						"space_role": schema.StringAttribute{
 							MarkdownDescription: "The role assigned to the user within the space. Valid roles are `admin` (Full Access), `editor` (Can Edit), or `viewer` (Can View).",
 							Required:            true,
+							Validators: []validator.String{
+								ValidateSpaceMemberRole{},
+							},
 						},
 					},
 				},
@@ -193,6 +197,9 @@ func (r *spaceResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 						"space_role": schema.StringAttribute{
 							MarkdownDescription: "The role assigned to the group within the space. Valid roles are `admin` (Full Access), `editor` (Can Edit), or `viewer` (Can View).",
 							Required:            true,
+							Validators: []validator.String{
+								ValidateSpaceMemberRole{},
+							},
 						},
 					},
 				},
@@ -220,7 +227,8 @@ func (r *spaceResource) Configure(ctx context.Context, req resource.ConfigureReq
 	r.spaceController = controllers.NewSpaceController(client)
 }
 
-// TODO implement the config validation
+// ValidateConfig checks space visibility and nesting. Space roles are checked by
+// ValidateSpaceMemberRole on the space_role attributes.
 func (r *spaceResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var errors []error
 
@@ -237,9 +245,6 @@ func (r *spaceResource) ValidateConfig(ctx context.Context, req resource.Validat
 
 	// Validate configuration for nested spaces
 	errors = append(errors, r.validateNestedSpaceConfig(ctx, config)...)
-
-	// TODO validate MemberAccessList and GroupAccessList
-	// NOTE WE don't understand how to instantiate the elements of the set in ValidateConfig
 
 	// Add errors to the response
 	for _, validationErr := range errors {

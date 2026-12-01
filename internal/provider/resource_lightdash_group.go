@@ -102,7 +102,8 @@ func (r *groupResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 				MarkdownDescription: "The name of the Lightdash group.",
 				Required:            true,
 			},
-			// TODO check if values of userUUID are unique
+			// members is a set, so Terraform keeps each user_uuid once. A repeated
+			// user_uuid is the same element and is not stored as a second member.
 			"members": schema.SetNestedAttribute{
 				MarkdownDescription: "A set of user UUIDs who are members of the group.",
 				Required:            true,

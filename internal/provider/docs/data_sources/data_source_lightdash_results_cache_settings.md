@@ -1,0 +1,1 @@
+Reads the query results cache for one Lightdash project. The attributes are the values the API returns. A null cache duration means the instance-wide default applies. When cache_enabled_set_by_instance is true, an instance-wide setting controls whether caching is on.
