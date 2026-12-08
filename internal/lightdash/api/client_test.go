@@ -15,6 +15,8 @@
 package api
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 )
 
@@ -102,5 +104,75 @@ func TestNewClient(t *testing.T) {
 	}
 	if client.Token != "" {
 		t.Errorf("Expected empty Token, got: %s", client.Token)
+	}
+}
+
+// authorizationHeaderSentBy sends one request through a client built by newClient
+// against a local test server, and returns the Authorization header the server received.
+func authorizationHeaderSentBy(t *testing.T, newClient func(host *string) (*Client, error)) string {
+	t.Helper()
+	received := make(chan string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received <- r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client, err := newClient(&server.URL)
+	if err != nil {
+		t.Fatalf("create client: %v", err)
+	}
+	req, err := http.NewRequest(http.MethodGet, server.URL+"/api/v1/org", nil)
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
+	if _, err := client.DoRequest(req); err != nil {
+		t.Fatalf("DoRequest: %v", err)
+	}
+	return <-received
+}
+
+func TestClientAuthorizationHeader(t *testing.T) {
+	personalToken := "ldpat_abc123"
+	serviceAccountToken := "ldsvc_abc123"
+
+	tests := []struct {
+		name      string
+		newClient func(host *string) (*Client, error)
+		want      string
+	}{
+		{
+			name: "personal access token uses ApiKey",
+			newClient: func(host *string) (*Client, error) {
+				return NewClient(host, &personalToken, nil)
+			},
+			want: "ApiKey ldpat_abc123",
+		},
+		{
+			name: "service account token uses Bearer",
+			newClient: func(host *string) (*Client, error) {
+				return NewServiceAccountClient(host, serviceAccountToken, nil)
+			},
+			want: "Bearer ldsvc_abc123",
+		},
+		{
+			name: "service account token takes precedence when both are set",
+			newClient: func(host *string) (*Client, error) {
+				client, err := NewClient(host, &personalToken, nil)
+				if err != nil {
+					return nil, err
+				}
+				client.ServiceAccountToken = serviceAccountToken
+				return client, nil
+			},
+			want: "Bearer ldsvc_abc123",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := authorizationHeaderSentBy(t, tt.newClient); got != tt.want {
+				t.Errorf("Authorization header = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

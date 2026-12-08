@@ -24,8 +24,9 @@ provider "lightdash" {
 ### Required
 
 - `host` (String) Lightdash Host
-- `token` (String, Sensitive) Personal access token for Lightdash
 
 ### Optional
 
 - `max_concurrent_requests` (Number) Maximum number of concurrent requests to the Lightdash API. Defaults to 10.
+- `service_account_token` (String, Sensitive) Service account token for Lightdash. Set exactly one of `token` or `service_account_token`.
+- `token` (String, Sensitive) Personal access token for Lightdash. Set exactly one of `token` or `service_account_token`.

@@ -16,10 +16,13 @@ package provider
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	apiv1 "github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/api/v1"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/function"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -30,7 +33,10 @@ import (
 )
 
 // Ensure LightdashProvider satisfies various provider interfaces.
-var _ provider.Provider = &lightdashProvider{}
+var (
+	_ provider.Provider                   = &lightdashProvider{}
+	_ provider.ProviderWithValidateConfig = &lightdashProvider{}
+)
 
 // lightdashProvider defines the provider implementation.
 type lightdashProvider struct {
@@ -44,7 +50,44 @@ type lightdashProvider struct {
 type lightdashProviderModel struct {
 	HostURL               types.String `tfsdk:"host"`
 	Token                 types.String `tfsdk:"token"`
+	ServiceAccountToken   types.String `tfsdk:"service_account_token"`
 	MaxConcurrentRequests types.Int64  `tfsdk:"max_concurrent_requests"`
+}
+
+// isCredentialSet reports whether a credential attribute holds a non-blank value.
+func isCredentialSet(value types.String) bool {
+	return !value.IsNull() && strings.TrimSpace(value.ValueString()) != ""
+}
+
+// validateAuthSettings adds an error unless exactly one of token or service_account_token is set.
+// Unknown values are skipped here; Configure runs the same check once they are known.
+func validateAuthSettings(config lightdashProviderModel, diags *diag.Diagnostics) {
+	if config.Token.IsUnknown() || config.ServiceAccountToken.IsUnknown() {
+		return
+	}
+	if isCredentialSet(config.Token) == isCredentialSet(config.ServiceAccountToken) {
+		diags.AddError(
+			"Invalid Lightdash Authentication Configuration",
+			"Set exactly one of `token` (personal access token) or `service_account_token` (service account token).",
+		)
+	}
+}
+
+// newAPIClient builds the Lightdash API client for whichever credential is configured.
+func newAPIClient(config lightdashProviderModel, host string, maxConcurrentRequests *int64) (*api.Client, error) {
+	if isCredentialSet(config.ServiceAccountToken) {
+		return api.NewServiceAccountClient(&host, config.ServiceAccountToken.ValueString(), maxConcurrentRequests)
+	}
+	token := config.Token.ValueString()
+	return api.NewClient(&host, &token, maxConcurrentRequests)
+}
+
+// credentialAttributePath returns the attribute that holds the credential in use.
+func credentialAttributePath(config lightdashProviderModel) path.Path {
+	if isCredentialSet(config.ServiceAccountToken) {
+		return path.Root("service_account_token")
+	}
+	return path.Root("token")
 }
 
 func (p *lightdashProvider) Metadata(ctx context.Context, req provider.MetadataRequest, resp *provider.MetadataResponse) {
@@ -61,8 +104,13 @@ func (p *lightdashProvider) Schema(ctx context.Context, req provider.SchemaReque
 				Required:            true,
 			},
 			"token": schema.StringAttribute{
-				MarkdownDescription: "Personal access token for Lightdash",
-				Required:            true,
+				MarkdownDescription: "Personal access token for Lightdash. Set exactly one of `token` or `service_account_token`.",
+				Optional:            true,
+				Sensitive:           true,
+			},
+			"service_account_token": schema.StringAttribute{
+				MarkdownDescription: "Service account token for Lightdash. Set exactly one of `token` or `service_account_token`.",
+				Optional:            true,
 				Sensitive:           true,
 			},
 			"max_concurrent_requests": schema.Int64Attribute{
@@ -71,6 +119,15 @@ func (p *lightdashProvider) Schema(ctx context.Context, req provider.SchemaReque
 			},
 		},
 	}
+}
+
+func (p *lightdashProvider) ValidateConfig(ctx context.Context, req provider.ValidateConfigRequest, resp *provider.ValidateConfigResponse) {
+	var config lightdashProviderModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	validateAuthSettings(config, &resp.Diagnostics)
 }
 
 func (p *lightdashProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
@@ -99,26 +156,44 @@ func (p *lightdashProvider) Configure(ctx context.Context, req provider.Configur
 		)
 		return
 	}
+	if config.ServiceAccountToken.IsUnknown() {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("service_account_token"),
+			"Unknown Lightdash Service Account Token",
+			"Please set the `service_account_token` attribute to the Lightdash service account token.",
+		)
+		return
+	}
+	validateAuthSettings(config, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
 	// Configuration values are now available.
 	// if data.Endpoint.IsNull() { /* ... */ }
 	host := config.HostURL.ValueString()
-	token := config.Token.ValueString()
 	var maxConcurrentRequests *int64
 	if !config.MaxConcurrentRequests.IsNull() && !config.MaxConcurrentRequests.IsUnknown() {
 		val := config.MaxConcurrentRequests.ValueInt64()
 		maxConcurrentRequests = &val
 	}
-	client, _ := api.NewClient(&host, &token, maxConcurrentRequests)
+	client, err := newAPIClient(config, host, maxConcurrentRequests)
+	if err != nil {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("host"),
+			"Invalid Lightdash API Host",
+			fmt.Sprintf("Could not create the Lightdash API client: %s", err),
+		)
+		return
+	}
 
-	// Check if the token is valid as long as the test mode is not disabled
+	// Check if the credentials are valid as long as the test mode is not disabled
 	if !isIntegrationTestMode() {
-		_, err := apiv1.GetMyOrganizationV1(client)
-		if err != nil {
+		if _, err = apiv1.GetMyOrganizationV1(client); err != nil {
 			resp.Diagnostics.AddAttributeError(
-				path.Root("token"),
-				"Invalid Lightdash API Token",
-				"Please set the valid `token` attribute to the Lightdash API Token.",
+				credentialAttributePath(config),
+				"Invalid Lightdash API Credentials",
+				fmt.Sprintf("Could not verify the configured credentials with Lightdash: %s", err),
 			)
 			return
 		}

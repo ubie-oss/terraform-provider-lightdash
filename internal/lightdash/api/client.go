@@ -30,7 +30,9 @@ type Client struct {
 	HTTPClient *http.Client
 	HostUrl    string
 	Token      string
-	Semaphore  chan struct{}
+	// ServiceAccountToken, when set, is sent as a Bearer token instead of Token.
+	ServiceAccountToken string
+	Semaphore           chan struct{}
 }
 
 func NewClient(host, token *string, maxConcurrentRequests *int64) (*Client, error) {
@@ -68,6 +70,15 @@ func NewClient(host, token *string, maxConcurrentRequests *int64) (*Client, erro
 	return &c, nil
 }
 
+func NewServiceAccountClient(host *string, serviceAccountToken string, maxConcurrentRequests *int64) (*Client, error) {
+	c, err := NewClient(host, nil, maxConcurrentRequests)
+	if err != nil {
+		return nil, err
+	}
+	c.ServiceAccountToken = serviceAccountToken
+	return c, nil
+}
+
 func (c *Client) DoRequest(req *http.Request) ([]byte, error) {
 	if c.Semaphore != nil {
 		c.Semaphore <- struct{}{}
@@ -76,7 +87,11 @@ func (c *Client) DoRequest(req *http.Request) ([]byte, error) {
 
 	req.Header.Add("Accept", "application/json")
 	req.Header.Add("Content-Type", "application/json")
-	req.Header.Add("Authorization", fmt.Sprintf("ApiKey %s", c.Token))
+	if c.ServiceAccountToken != "" {
+		req.Header.Add("Authorization", "Bearer "+c.ServiceAccountToken)
+	} else {
+		req.Header.Add("Authorization", fmt.Sprintf("ApiKey %s", c.Token))
+	}
 
 	res, err := c.HTTPClient.Do(req) // #nosec G704
 	if err != nil {
