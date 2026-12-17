@@ -168,6 +168,12 @@ To run the acceptance tests, follow these steps:
 
 Note: Acceptance tests require a Lightdash instance and may take longer to complete.
 
+`TF_ACC=1` runs the live suite. `TestContract*` stays skipped in that run.
+
+Project-creating tests also need `LIGHTDASH_URL` equal to `LIGHTDASH_TEST_SANDBOX_URL`, or `LIGHTDASH_TEST_ALLOW_PRODUCTION=1`.
+
+The organization-role test also needs `LIGHTDASH_TEST_ACC_ORGANIZATION_ROLE_MEMBER=1` and `LIGHTDASH_TEST_ORG_MEMBER_EMAIL` set to a dedicated test user, never a real employee. Select a subset with `make testacc TESTARGS="-run TestAcc..."`.
+
 #### Implementing Acceptance Tests
 
 Please refer to the following documentation for basic information on how to implement the acceptance tests:

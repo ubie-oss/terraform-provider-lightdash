@@ -48,3 +48,29 @@ func TestValidateOrganizationMemberRole(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateNonEmptyString(t *testing.T) {
+	tests := []struct {
+		name    string
+		value   types.String
+		wantErr bool
+	}{
+		{name: "non-empty", value: types.StringValue("analytics"), wantErr: false},
+		{name: "unknown is skipped", value: types.StringUnknown(), wantErr: false},
+		{name: "null", value: types.StringNull(), wantErr: true},
+		{name: "empty", value: types.StringValue("  "), wantErr: true},
+		{name: "empty string", value: types.StringValue(""), wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp := validator.StringResponse{}
+			ValidateNonEmptyString{}.ValidateString(context.Background(), validator.StringRequest{
+				Path:        path.Root("dataset"),
+				ConfigValue: tt.value,
+			}, &resp)
+			if got := resp.Diagnostics.HasError(); got != tt.wantErr {
+				t.Errorf("HasError() = %v, want %v (diagnostics: %v)", got, tt.wantErr, resp.Diagnostics)
+			}
+		})
+	}
+}

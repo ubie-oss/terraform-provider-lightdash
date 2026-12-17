@@ -32,16 +32,20 @@ import (
 
 // orgRoleMemberTestEmailEnvVar names a DEDICATED test user in the organization. Never point it at a
 // real employee: this test changes that user's organization role (member -> viewer -> member).
+// The on/off switch is LIGHTDASH_TEST_ACC_ORGANIZATION_ROLE_MEMBER, not this email.
 const orgRoleMemberTestEmailEnvVar = "LIGHTDASH_TEST_ORG_MEMBER_EMAIL"
 
 func TestAccOrganizationRoleMemberResource_member(t *testing.T) {
 	if !isIntegrationTestMode() {
 		t.Skip("Skipping acceptance test for lightdash_organization_role_member")
 	}
-	email := strings.TrimSpace(os.Getenv(orgRoleMemberTestEmailEnvVar))
-	if email == "" {
-		t.Skipf("Skipping acceptance test: %s is not set", orgRoleMemberTestEmailEnvVar)
+	switch decideOrgRoleMemberAcceptance(os.Getenv(orgRoleMemberAcceptanceEnvVar), os.Getenv(orgRoleMemberTestEmailEnvVar)) {
+	case orgRoleMemberAcceptanceFail:
+		t.Fatalf("%s=1 requires %s to name a dedicated test user", orgRoleMemberAcceptanceEnvVar, orgRoleMemberTestEmailEnvVar)
+	case orgRoleMemberAcceptanceSkip:
+		t.Skipf("Skipping acceptance test: set %s=1 to change the organization role of the user named by %s", orgRoleMemberAcceptanceEnvVar, orgRoleMemberTestEmailEnvVar)
 	}
+	email := strings.TrimSpace(os.Getenv(orgRoleMemberTestEmailEnvVar))
 
 	providerConfig, err := getProviderConfig()
 	if err != nil {
