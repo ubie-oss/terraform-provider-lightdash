@@ -98,13 +98,14 @@ func (c BigqueryConnection) MarshalJSON() ([]byte, error) {
 	return json.Marshal(merged)
 }
 
-// BigqueryConnectionSettings keeps the stored value for each nil optional field.
+// BigqueryConnectionSettings keeps the stored value for each nil field. A new connection has no stored values,
+// so a nil dataset is saved as empty and a nil credential flag as false.
 type BigqueryConnectionSettings struct {
 	Project                string
-	Dataset                string
+	Dataset                *string
 	Location               *string
-	RequireUserCredentials bool
-	AllowUserCredentials   bool
+	RequireUserCredentials *bool
+	AllowUserCredentials   *bool
 	TimeoutSeconds         *int64
 	Priority               *string
 	MaximumBytesBilled     *int64
@@ -166,12 +167,18 @@ func (c BigqueryConnection) WithSettings(s BigqueryConnectionSettings) BigqueryC
 	c.AuthenticationType = BigqueryAuthPrivateKey
 	c.KeyfileContents = nil
 	c.Project = s.Project
-	c.Dataset = s.Dataset
+	if s.Dataset != nil {
+		c.Dataset = *s.Dataset
+	}
 	if s.Location != nil {
 		c.Location = s.Location
 	}
-	c.RequireUserCredentials = s.RequireUserCredentials
-	c.AllowUserCredentials = s.AllowUserCredentials
+	if s.RequireUserCredentials != nil {
+		c.RequireUserCredentials = *s.RequireUserCredentials
+	}
+	if s.AllowUserCredentials != nil {
+		c.AllowUserCredentials = *s.AllowUserCredentials
+	}
 	if s.TimeoutSeconds != nil {
 		c.TimeoutSeconds = s.TimeoutSeconds
 	}
@@ -184,12 +191,12 @@ func (c BigqueryConnection) WithSettings(s BigqueryConnectionSettings) BigqueryC
 	return c
 }
 
-// MatchesSettings ignores nil optional settings.
+// MatchesSettings ignores nil settings.
 func (c BigqueryConnection) MatchesSettings(s BigqueryConnectionSettings) bool {
 	return c.Project == s.Project &&
-		c.Dataset == s.Dataset &&
-		c.RequireUserCredentials == s.RequireUserCredentials &&
-		c.AllowUserCredentials == s.AllowUserCredentials &&
+		optionalMatches(&c.Dataset, s.Dataset) &&
+		optionalMatches(&c.RequireUserCredentials, s.RequireUserCredentials) &&
+		optionalMatches(&c.AllowUserCredentials, s.AllowUserCredentials) &&
 		optionalMatches(c.Location, s.Location) &&
 		optionalMatches(c.TimeoutSeconds, s.TimeoutSeconds) &&
 		optionalMatches(c.Priority, s.Priority) &&

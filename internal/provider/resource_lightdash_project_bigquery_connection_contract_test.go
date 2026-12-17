@@ -167,12 +167,7 @@ func bigqueryContractConfig(f *bigqueryFake, dataset string) string {
 }
 
 func bigqueryContractConfigWithKey(f *bigqueryFake, dataset string, keyJSON string) string {
-	return fmt.Sprintf(`
-provider "lightdash" {
-  host  = %q
-  token = "contract-test-token"
-}
-
+	return contractProviderBlock(f.url) + fmt.Sprintf(`
 resource "lightdash_project_bigquery_connection" "test" {
   project_uuid             = %q
   gcp_project              = "my-gcp"
@@ -182,7 +177,7 @@ resource "lightdash_project_bigquery_connection" "test" {
   service_account_key_wo   = %q
   deletion_protection      = false
 }
-`, f.url, contractProjectUUID, dataset, keyJSON)
+`, contractProjectUUID, dataset, keyJSON)
 }
 
 // contractKeyID returns the key ID the provider computes for a key.
@@ -195,21 +190,11 @@ func contractKeyID(t *testing.T, keyJSON string) string {
 	return key.KeyID
 }
 
-// contractPlaceholderKeyID returns the key ID of the placeholder that destroy sends.
-func contractPlaceholderKeyID(t *testing.T) string {
-	t.Helper()
-	raw, err := json.Marshal(models.PlaceholderServiceAccountKeyFields())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return contractKeyID(t, string(raw))
-}
-
 func TestContractBigqueryConnectionLifecycle(t *testing.T) {
 	skipInAcceptanceMode(t)
 	f := newBigqueryFake(t)
 	keyID := contractKeyID(t, bigqueryTestKeyJSON)
-	placeholder := contractPlaceholderKeyID(t)
+	placeholder := fakeKeyID(models.PlaceholderServiceAccountKeyFields())
 
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -265,19 +250,14 @@ func TestContractBigqueryConnectionLifecycle(t *testing.T) {
 func TestContractBigqueryConnectionOmittedDatasetAndFlagsUseCreateDefaults(t *testing.T) {
 	skipInAcceptanceMode(t)
 	f := newBigqueryFake(t)
-	config := fmt.Sprintf(`
-provider "lightdash" {
-  host  = %q
-  token = "contract-test-token"
-}
-
+	config := contractProviderBlock(f.url) + fmt.Sprintf(`
 resource "lightdash_project_bigquery_connection" "test" {
   project_uuid           = %q
   gcp_project            = "my-gcp"
   service_account_key_wo = %q
   deletion_protection    = false
 }
-`, f.url, contractProjectUUID, bigqueryTestKeyJSON)
+`, contractProjectUUID, bigqueryTestKeyJSON)
 
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -304,7 +284,7 @@ func TestContractBigqueryConnectionKeyChangeResendsKey(t *testing.T) {
 	skipInAcceptanceMode(t)
 	f := newBigqueryFake(t)
 	rotated := contractKeyID(t, bigqueryRotatedTestKeyJSON)
-	placeholder := contractPlaceholderKeyID(t)
+	placeholder := fakeKeyID(models.PlaceholderServiceAccountKeyFields())
 
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -330,6 +310,32 @@ func TestContractBigqueryConnectionKeyChangeResendsKey(t *testing.T) {
 						return nil
 					}),
 				),
+			},
+		},
+	})
+}
+
+func TestContractBigqueryConnectionReplaceRestoresKey(t *testing.T) {
+	skipInAcceptanceMode(t)
+	f := newBigqueryFake(t)
+	keyID := contractKeyID(t, bigqueryTestKeyJSON)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: bigqueryContractConfig(f, "analytics"),
+			},
+			{
+				// Tainting makes one apply delete and create the resource for the same project.
+				Taint:  []string{bqContractResource},
+				Config: bigqueryContractConfig(f, "analytics"),
+				Check: f.checkConnection(func(_ map[string]any, savedKeyID string) error {
+					if savedKeyID != keyID || f.putCount != 3 {
+						return fmt.Errorf("replace must reset and then save the key: key=%q puts=%d", savedKeyID, f.putCount)
+					}
+					return nil
+				}),
 			},
 		},
 	})
@@ -368,25 +374,6 @@ func TestContractBigqueryConnectionDestroySucceedsWhenKeyIsRevoked(t *testing.T)
 func TestContractBigqueryConnectionDestroyKeepsCostLimits(t *testing.T) {
 	skipInAcceptanceMode(t)
 	f := newBigqueryFake(t)
-	config := fmt.Sprintf(`
-provider "lightdash" {
-  host  = %q
-  token = "contract-test-token"
-}
-
-resource "lightdash_project_bigquery_connection" "test" {
-  project_uuid             = %q
-  gcp_project              = "my-gcp"
-  dataset                  = "analytics"
-  require_user_credentials = false
-  allow_user_credentials   = false
-  service_account_key_wo   = %q
-  timeout_seconds          = 300
-  priority                 = "batch"
-  maximum_bytes_billed     = 1000000000
-  deletion_protection      = false
-}
-`, f.url, contractProjectUUID, bigqueryTestKeyJSON)
 
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -398,7 +385,7 @@ resource "lightdash_project_bigquery_connection" "test" {
 		}),
 		Steps: []resource.TestStep{
 			{
-				Config: config,
+				Config: bigqueryStateConfig(f, 1000000000),
 			},
 		},
 	})

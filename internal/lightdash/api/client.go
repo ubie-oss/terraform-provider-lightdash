@@ -40,7 +40,9 @@ const WarehouseOperationTimeout = 120 * time.Second
 // WithTimeout returns a copy of the client whose requests use timeout.
 func (c *Client) WithTimeout(timeout time.Duration) *Client {
 	copied := *c
-	copied.HTTPClient = &http.Client{Timeout: timeout, Transport: c.HTTPClient.Transport}
+	httpClient := *c.HTTPClient
+	httpClient.Timeout = timeout
+	copied.HTTPClient = &httpClient
 	return &copied
 }
 

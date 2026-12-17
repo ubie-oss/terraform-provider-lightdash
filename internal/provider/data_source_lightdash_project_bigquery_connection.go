@@ -42,16 +42,9 @@ type projectBigqueryConnectionDataSource struct {
 
 // projectBigqueryConnectionDataSourceModel describes the data source data model.
 type projectBigqueryConnectionDataSourceModel struct {
-	ID                     types.String `tfsdk:"id"`
-	ProjectUUID            types.String `tfsdk:"project_uuid"`
-	GCPProject             types.String `tfsdk:"gcp_project"`
-	Dataset                types.String `tfsdk:"dataset"`
-	Location               types.String `tfsdk:"location"`
-	RequireUserCredentials types.Bool   `tfsdk:"require_user_credentials"`
-	AllowUserCredentials   types.Bool   `tfsdk:"allow_user_credentials"`
-	TimeoutSeconds         types.Int64  `tfsdk:"timeout_seconds"`
-	Priority               types.String `tfsdk:"priority"`
-	MaximumBytesBilled     types.Int64  `tfsdk:"maximum_bytes_billed"`
+	bigqueryConnectionSettingsModel
+	ID          types.String `tfsdk:"id"`
+	ProjectUUID types.String `tfsdk:"project_uuid"`
 }
 
 // Metadata defines the metadata for the data source.
@@ -162,14 +155,7 @@ func (d *projectBigqueryConnectionDataSource) Read(ctx context.Context, req data
 	}
 
 	state.ID = state.ProjectUUID
-	state.GCPProject = types.StringValue(connection.Project)
-	state.Dataset = types.StringValue(connection.Dataset)
-	state.Location = types.StringPointerValue(connection.Location)
-	state.RequireUserCredentials = types.BoolValue(connection.RequireUserCredentials)
-	state.AllowUserCredentials = types.BoolValue(connection.AllowUserCredentials)
-	state.TimeoutSeconds = types.Int64PointerValue(connection.TimeoutSeconds)
-	state.Priority = types.StringPointerValue(connection.Priority)
-	state.MaximumBytesBilled = types.Int64PointerValue(connection.MaximumBytesBilled)
+	state.applyConnection(connection)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }

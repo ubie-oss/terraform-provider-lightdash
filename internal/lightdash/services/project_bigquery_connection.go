@@ -17,6 +17,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"sync"
 
 	apiv1 "github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/api/v1"
 
@@ -30,6 +31,15 @@ type ProjectBigqueryConnectionService struct {
 
 func NewProjectBigqueryConnectionService(client *api.Client) *ProjectBigqueryConnectionService {
 	return &ProjectBigqueryConnectionService{client: client}
+}
+
+// resetConnections holds the connections that Reset wrote a placeholder key to. Lightdash never returns the key,
+// so this is the only way to recognize them. Each Terraform run configures a new client, so an entry lasts one run.
+var resetConnections sync.Map
+
+type resetConnection struct {
+	client      *api.Client
+	projectUUID string
 }
 
 var ErrNoConnectionToReset = errors.New("project has no warehouse connection to reset")
@@ -70,5 +80,12 @@ func (s *ProjectBigqueryConnectionService) Reset(projectUUID string) error {
 	if err := apiv1.UpdateProjectWarehouseCredentialsV1(s.client, projectUUID, baseline); err != nil {
 		return fmt.Errorf("failed to reset warehouse connection of project (%s): %w", projectUUID, err)
 	}
+	resetConnections.Store(resetConnection{s.client, projectUUID}, true)
 	return nil
+}
+
+// WasReset reports whether Reset ran for the project earlier in this Terraform run.
+func (s *ProjectBigqueryConnectionService) WasReset(projectUUID string) bool {
+	_, ok := resetConnections.Load(resetConnection{s.client, projectUUID})
+	return ok
 }

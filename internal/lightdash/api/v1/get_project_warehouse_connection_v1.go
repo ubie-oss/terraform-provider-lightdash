@@ -30,7 +30,8 @@ var ErrNoWarehouseConnection = errors.New("project has no warehouse connection")
 
 type getProjectWarehouseConnectionV1Response struct {
 	Results struct {
-		WarehouseConnection json.RawMessage `json:"warehouseConnection"`
+		WarehouseConnection                  json.RawMessage `json:"warehouseConnection"`
+		OrganizationWarehouseCredentialsUUID string          `json:"organizationWarehouseCredentialsUuid"`
 	} `json:"results"`
 	Status string `json:"status"`
 }
@@ -51,6 +52,12 @@ func GetProjectWarehouseConnectionV1(c *api.Client, projectUUID string) (*models
 	var response getProjectWarehouseConnectionV1Response
 	if err := json.Unmarshal(body, &response); err != nil {
 		return nil, fmt.Errorf("error unmarshaling project warehouse connection response: %w", err)
+	}
+
+	// Lightdash returns the organization's credentials as warehouseConnection here, but a save writes the
+	// project's own credentials, which Lightdash does not use while the project is linked.
+	if uuid := response.Results.OrganizationWarehouseCredentialsUUID; uuid != "" {
+		return nil, fmt.Errorf("project (%s) uses organization warehouse credentials (%s), not its own connection", projectUUID, uuid)
 	}
 
 	raw := response.Results.WarehouseConnection

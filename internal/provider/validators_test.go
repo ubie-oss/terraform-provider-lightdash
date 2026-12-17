@@ -74,3 +74,29 @@ func TestValidateNonEmptyString(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateStringOneOf(t *testing.T) {
+	v := ValidateStringOneOf{Values: []string{"interactive", "batch"}}
+	cases := []struct {
+		name    string
+		value   types.String
+		wantErr bool
+	}{
+		{"allowed", types.StringValue("batch"), false},
+		{"null is skipped", types.StringNull(), false},
+		{"unknown is skipped", types.StringUnknown(), false},
+		{"other value", types.StringValue("Batch"), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := validator.StringResponse{}
+			v.ValidateString(context.Background(), validator.StringRequest{
+				Path:        path.Root("priority"),
+				ConfigValue: tc.value,
+			}, &resp)
+			if resp.Diagnostics.HasError() != tc.wantErr {
+				t.Fatalf("HasError = %v, want %v: %v", resp.Diagnostics.HasError(), tc.wantErr, resp.Diagnostics)
+			}
+		})
+	}
+}

@@ -111,57 +111,6 @@ func projectAcceptanceAllowed(url, sandboxURL, allowProduction string) bool {
 	return url != "" && sandboxURL != "" && url == sandboxURL
 }
 
-const orgRoleMemberAcceptanceEnvVar = "LIGHTDASH_TEST_ACC_ORGANIZATION_ROLE_MEMBER"
-
-// orgRoleMemberAcceptanceDecision is skip, fail, or run for the live organization-role test.
-type orgRoleMemberAcceptanceDecision int
-
-const (
-	orgRoleMemberAcceptanceSkip orgRoleMemberAcceptanceDecision = iota
-	orgRoleMemberAcceptanceFail
-	orgRoleMemberAcceptanceRun
-)
-
-// decideOrgRoleMemberAcceptance treats optIn as the switch and email as the target user.
-// Anything other than "1" skips. "1" with an empty email fails.
-func decideOrgRoleMemberAcceptance(optIn, email string) orgRoleMemberAcceptanceDecision {
-	if strings.TrimSpace(optIn) != "1" {
-		return orgRoleMemberAcceptanceSkip
-	}
-	if strings.TrimSpace(email) == "" {
-		return orgRoleMemberAcceptanceFail
-	}
-	return orgRoleMemberAcceptanceRun
-}
-
-func TestDecideOrgRoleMemberAcceptance(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name  string
-		optIn string
-		email string
-		want  orgRoleMemberAcceptanceDecision
-	}{
-		{name: "unset", want: orgRoleMemberAcceptanceSkip},
-		{name: "email without opt-in", optIn: "", email: "dedicated@example.com", want: orgRoleMemberAcceptanceSkip},
-		{name: "opt-in with space", optIn: " 1 ", email: "dedicated@example.com", want: orgRoleMemberAcceptanceRun},
-		{name: "other truthy value skips", optIn: "true", email: "dedicated@example.com", want: orgRoleMemberAcceptanceSkip},
-		{name: "opt-in without email", optIn: "1", want: orgRoleMemberAcceptanceFail},
-		{name: "opt-in with blank email", optIn: "1", email: "  ", want: orgRoleMemberAcceptanceFail},
-		{name: "opt-in with email", optIn: "1", email: " dedicated@example.com ", want: orgRoleMemberAcceptanceRun},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := decideOrgRoleMemberAcceptance(tt.optIn, tt.email); got != tt.want {
-				t.Fatalf("decideOrgRoleMemberAcceptance(%q, %q) = %v, want %v", tt.optIn, tt.email, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestProjectAcceptanceAllowed(t *testing.T) {
 	t.Parallel()
 

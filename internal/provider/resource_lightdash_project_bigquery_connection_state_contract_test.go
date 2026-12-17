@@ -45,12 +45,7 @@ func checkStateMatchesLightdash() resource.TestCheckFunc {
 // bigqueryStateConfig declares the resource and a data source that reads it back. The data source waits for the resource,
 // so it is not read before the connection exists.
 func bigqueryStateConfig(f *bigqueryFake, maximumBytesBilled int64) string {
-	return fmt.Sprintf(`
-provider "lightdash" {
-  host  = %q
-  token = "contract-test-token"
-}
-
+	return contractProviderBlock(f.url) + fmt.Sprintf(`
 resource "lightdash_project_bigquery_connection" "test" {
   project_uuid             = %q
   gcp_project              = "my-gcp"
@@ -68,7 +63,7 @@ data "lightdash_project_bigquery_connection" "test" {
   project_uuid = %q
   depends_on   = [lightdash_project_bigquery_connection.test]
 }
-`, f.url, contractProjectUUID, bigqueryTestKeyJSON, maximumBytesBilled, contractProjectUUID)
+`, contractProjectUUID, bigqueryTestKeyJSON, maximumBytesBilled, contractProjectUUID)
 }
 
 func TestContractBigqueryConnectionStateMatchesLightdash(t *testing.T) {

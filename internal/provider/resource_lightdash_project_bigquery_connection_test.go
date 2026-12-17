@@ -20,15 +20,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
-	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/api"
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/models"
-	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/services"
 )
 
 const bigqueryTestKeyJSON = `{"type":"service_account","private_key_id":"fake-key-id","client_email":"lightdash@my-gcp.iam.gserviceaccount.com","private_key":"fake"}`
@@ -87,7 +82,7 @@ func TestBuildBigqueryConnectionForSave_keyOnlyWhenUploading(t *testing.T) {
 	}`), &current); err != nil {
 		t.Fatal(err)
 	}
-	model := &bigqueryConnectionResourceModel{
+	model := &bigqueryConnectionSettingsModel{
 		GCPProject:             types.StringValue("my-gcp"),
 		Dataset:                types.StringValue("analytics"),
 		Location:               types.StringNull(),
@@ -98,7 +93,7 @@ func TestBuildBigqueryConnectionForSave_keyOnlyWhenUploading(t *testing.T) {
 		MaximumBytesBilled:     types.Int64Null(),
 	}
 
-	withoutKey := buildBigqueryConnectionForSave(&current, model, key, false)
+	withoutKey := buildBigqueryConnectionForSave(&current, model.settings(), nil)
 	if withoutKey.KeyfileContents != nil {
 		t.Fatalf("key must not be sent when the key ID is unchanged: %v", withoutKey.KeyfileContents)
 	}
@@ -116,71 +111,9 @@ func TestBuildBigqueryConnectionForSave_keyOnlyWhenUploading(t *testing.T) {
 		t.Fatalf("timeout must be applied and unknown priority must be skipped: %+v", withoutKey)
 	}
 
-	withKey := buildBigqueryConnectionForSave(&current, model, key, true)
+	withKey := buildBigqueryConnectionForSave(&current, model.settings(), key)
 	if rawString(t, withKey.KeyfileContents["client_email"]) != key.ClientEmail {
 		t.Fatalf("key must be sent when the key ID changes: %v", withKey.KeyfileContents)
-	}
-}
-
-func TestValidateStringOneOf(t *testing.T) {
-	v := ValidateStringOneOf{Values: []string{"interactive", "batch"}}
-	cases := []struct {
-		name    string
-		value   types.String
-		wantErr bool
-	}{
-		{"allowed", types.StringValue("batch"), false},
-		{"null is skipped", types.StringNull(), false},
-		{"unknown is skipped", types.StringUnknown(), false},
-		{"other value", types.StringValue("Batch"), true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			resp := validator.StringResponse{}
-			v.ValidateString(context.Background(), validator.StringRequest{
-				Path:        path.Root("priority"),
-				ConfigValue: tc.value,
-			}, &resp)
-			if resp.Diagnostics.HasError() != tc.wantErr {
-				t.Fatalf("HasError = %v, want %v: %v", resp.Diagnostics.HasError(), tc.wantErr, resp.Diagnostics)
-			}
-		})
-	}
-}
-
-func TestNeedsWarehouseWrite(t *testing.T) {
-	location := "US"
-	current := &models.BigqueryConnection{
-		Project:  "my-gcp",
-		Dataset:  "analytics",
-		Location: &location,
-	}
-	matching := models.BigqueryConnectionSettings{
-		Project:  "my-gcp",
-		Dataset:  "analytics",
-		Location: &location,
-	}
-	changedDataset := matching
-	changedDataset.Dataset = "other"
-
-	cases := []struct {
-		name       string
-		current    *models.BigqueryConnection
-		settings   models.BigqueryConnectionSettings
-		keyChanged bool
-		want       bool
-	}{
-		{"matching settings and key id", current, matching, false, false},
-		{"changed key id", current, matching, true, true},
-		{"changed setting", current, changedDataset, false, true},
-		{"nil current", nil, matching, false, true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := needsWarehouseWrite(tc.current, tc.settings, tc.keyChanged); got != tc.want {
-				t.Fatalf("needsWarehouseWrite = %v, want %v", got, tc.want)
-			}
-		})
 	}
 }
 
@@ -189,12 +122,12 @@ func TestBuildBigqueryConnectionForSave_nilCurrentStartsFromEmptyConnection(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := &bigqueryConnectionResourceModel{
+	model := &bigqueryConnectionSettingsModel{
 		GCPProject: types.StringValue("my-gcp"),
 		Dataset:    types.StringValue("analytics"),
 	}
 
-	connection := buildBigqueryConnectionForSave(nil, model, key, true)
+	connection := buildBigqueryConnectionForSave(nil, model.settings(), key)
 
 	if connection.Type != models.WarehouseTypeBigquery || connection.AuthenticationType != models.BigqueryAuthPrivateKey {
 		t.Fatalf("type/auth = %q/%q, want bigquery/private_key", connection.Type, connection.AuthenticationType)
@@ -203,7 +136,7 @@ func TestBuildBigqueryConnectionForSave_nilCurrentStartsFromEmptyConnection(t *t
 		t.Fatalf("project/dataset = %q/%q", connection.Project, connection.Dataset)
 	}
 	if rawString(t, connection.KeyfileContents["client_email"]) != key.ClientEmail {
-		t.Fatal("key must be included when uploadKey is true")
+		t.Fatal("key must be included when it is uploaded")
 	}
 }
 
@@ -218,7 +151,7 @@ func TestBuildBigqueryConnectionForSave_omittedDatasetAndCredentialFlags(t *test
 		RequireUserCredentials: true,
 		AllowUserCredentials:   true,
 	}
-	omitted := []*bigqueryConnectionResourceModel{
+	omitted := []*bigqueryConnectionSettingsModel{
 		{
 			GCPProject:             types.StringValue("my-gcp"),
 			Dataset:                types.StringNull(),
@@ -233,7 +166,7 @@ func TestBuildBigqueryConnectionForSave_omittedDatasetAndCredentialFlags(t *test
 		},
 	}
 	for _, model := range omitted {
-		created := buildBigqueryConnectionForSave(nil, model, key, true)
+		created := buildBigqueryConnectionForSave(nil, model.settings(), key)
 		if created.Dataset != "" || created.RequireUserCredentials || created.AllowUserCredentials {
 			t.Fatalf("create defaults = dataset %q require %v allow %v", created.Dataset, created.RequireUserCredentials, created.AllowUserCredentials)
 		}
@@ -246,112 +179,20 @@ func TestBuildBigqueryConnectionForSave_omittedDatasetAndCredentialFlags(t *test
 			t.Fatalf("create body must send the defaults: %s", encoded)
 		}
 
-		kept := buildBigqueryConnectionForSave(current, model, key, false)
+		kept := buildBigqueryConnectionForSave(current, model.settings(), nil)
 		if kept.Dataset != "analytics" || !kept.RequireUserCredentials || !kept.AllowUserCredentials {
 			t.Fatalf("update must keep stored values: dataset %q require %v allow %v", kept.Dataset, kept.RequireUserCredentials, kept.AllowUserCredentials)
 		}
 	}
 
-	explicit := &bigqueryConnectionResourceModel{
+	explicit := &bigqueryConnectionSettingsModel{
 		GCPProject:             types.StringValue("my-gcp"),
 		Dataset:                types.StringValue(""),
 		RequireUserCredentials: types.BoolValue(false),
 		AllowUserCredentials:   types.BoolValue(false),
 	}
-	replaced := buildBigqueryConnectionForSave(current, explicit, key, false)
+	replaced := buildBigqueryConnectionForSave(current, explicit.settings(), nil)
 	if replaced.Dataset != "" || replaced.RequireUserCredentials || replaced.AllowUserCredentials {
 		t.Fatalf("explicit empty dataset and false flags must replace stored values: dataset %q require %v allow %v", replaced.Dataset, replaced.RequireUserCredentials, replaced.AllowUserCredentials)
-	}
-}
-
-func TestUpdateSkipRecordsKeyIdentityWhenPlanIsUnknown(t *testing.T) {
-	f := newBigqueryFake(t)
-	f.mu.Lock()
-	f.connection = map[string]any{
-		"type":                   "bigquery",
-		"authenticationType":     "private_key",
-		"project":                "my-gcp",
-		"dataset":                "analytics",
-		"requireUserCredentials": false,
-		"allowUserCredentials":   false,
-	}
-	f.mu.Unlock()
-
-	host := f.url
-	token := "contract-test-token"
-	client, err := api.NewClient(&host, &token, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	connection := &bigqueryConnectionResource{service: services.NewProjectBigqueryConnectionService(client)}
-
-	schemaResp := bigqueryTestSchema(t)
-	ctx := context.Background()
-	managed := bigqueryConnectionResourceModel{
-		ID:                     types.StringValue(contractProjectUUID),
-		ProjectUUID:            types.StringValue(contractProjectUUID),
-		GCPProject:             types.StringValue("my-gcp"),
-		Dataset:                types.StringValue("analytics"),
-		Location:               types.StringNull(),
-		RequireUserCredentials: types.BoolValue(false),
-		AllowUserCredentials:   types.BoolValue(false),
-		ServiceAccountKeyWO:    types.StringNull(),
-		TimeoutSeconds:         types.Int64Null(),
-		Priority:               types.StringNull(),
-		MaximumBytesBilled:     types.Int64Null(),
-	}
-	stateModel := managed
-	stateModel.ServiceAccountKeyID = types.StringValue("fake-key-id")
-	stateModel.ClientEmail = types.StringValue("lightdash@my-gcp.iam.gserviceaccount.com")
-	stateModel.DeletionProtection = types.BoolValue(false)
-	planModel := managed
-	planModel.ServiceAccountKeyID = types.StringUnknown()
-	planModel.ClientEmail = types.StringUnknown()
-	planModel.DeletionProtection = types.BoolValue(true)
-	configModel := managed
-	configModel.ServiceAccountKeyWO = types.StringValue(bigqueryTestKeyJSON)
-	configModel.ServiceAccountKeyID = types.StringNull()
-	configModel.ClientEmail = types.StringNull()
-	configModel.DeletionProtection = types.BoolValue(true)
-
-	state := tfsdk.State{Schema: schemaResp.Schema}
-	plan := tfsdk.Plan{Schema: schemaResp.Schema}
-	configValue := tfsdk.State{Schema: schemaResp.Schema}
-	if diags := state.Set(ctx, stateModel); diags.HasError() {
-		t.Fatalf("state: %v", diags)
-	}
-	if diags := plan.Set(ctx, planModel); diags.HasError() {
-		t.Fatalf("plan: %v", diags)
-	}
-	if diags := configValue.Set(ctx, configModel); diags.HasError() {
-		t.Fatalf("config: %v", diags)
-	}
-	config := tfsdk.Config{Raw: configValue.Raw, Schema: schemaResp.Schema}
-
-	resp := resource.UpdateResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
-	connection.Update(ctx, resource.UpdateRequest{Config: config, Plan: plan, State: state}, &resp)
-	if resp.Diagnostics.HasError() {
-		t.Fatalf("Update: %v", resp.Diagnostics)
-	}
-
-	f.mu.Lock()
-	puts := f.putCount
-	f.mu.Unlock()
-	if puts != 0 {
-		t.Fatalf("skip path must not save the connection, put count %d", puts)
-	}
-
-	var got bigqueryConnectionResourceModel
-	if diags := resp.State.Get(ctx, &got); diags.HasError() {
-		t.Fatalf("read state: %v", diags)
-	}
-	if got.ServiceAccountKeyID.IsUnknown() || got.ServiceAccountKeyID.ValueString() != "fake-key-id" {
-		t.Fatalf("service_account_key_id = %#v", got.ServiceAccountKeyID)
-	}
-	if got.ClientEmail.IsUnknown() || got.ClientEmail.ValueString() != "lightdash@my-gcp.iam.gserviceaccount.com" {
-		t.Fatalf("client_email = %#v", got.ClientEmail)
-	}
-	if !got.DeletionProtection.ValueBool() {
-		t.Fatal("deletion_protection must be the planned value")
 	}
 }

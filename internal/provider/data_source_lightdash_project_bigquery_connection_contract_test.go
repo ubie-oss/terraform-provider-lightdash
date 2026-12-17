@@ -25,16 +25,11 @@ import (
 const bqDataSourceAddress = "data.lightdash_project_bigquery_connection.test"
 
 func bigqueryDataSourceConfig(f *bigqueryFake) string {
-	return fmt.Sprintf(`
-provider "lightdash" {
-  host  = %q
-  token = "contract-test-token"
-}
-
+	return contractProviderBlock(f.url) + fmt.Sprintf(`
 data "lightdash_project_bigquery_connection" "test" {
   project_uuid = %q
 }
-`, f.url, contractProjectUUID)
+`, contractProjectUUID)
 }
 
 // bigqueryStoredConnection is what Lightdash returns: the key is never included, and per-role and agent limits are stored.

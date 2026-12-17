@@ -97,44 +97,6 @@ func TestParseServiceAccountKey_errorDoesNotEchoKeyValues(t *testing.T) {
 	}
 }
 
-func TestParseServiceAccountKey_keyIDIgnoresFormatting(t *testing.T) {
-	compact := `{"type":"service_account","private_key_id":"key-id-1","client_email":"a@b","private_key":"placeholder","project_id":"p"}`
-	//nolint:gosec // test fixture, not a credential
-	reordered := `{
-		"project_id": "p",
-		"private_key": "placeholder",
-		"client_email": "a@b",
-		"private_key_id": "key-id-1",
-		"type": "service_account"
-	}`
-	a, err := ParseServiceAccountKey(compact)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := ParseServiceAccountKey(reordered)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a.KeyID != b.KeyID {
-		t.Fatalf("key IDs differ for the same key: %s vs %s", a.KeyID, b.KeyID)
-	}
-}
-
-func TestParseServiceAccountKey_keyIDChangesWithKey(t *testing.T) {
-	a, err := ParseServiceAccountKey(testServiceAccountKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rotated := strings.Replace(testServiceAccountKey, `"key-id-1"`, `"key-id-2"`, 1)
-	b, err := ParseServiceAccountKey(rotated)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a.KeyID == b.KeyID {
-		t.Fatal("key ID did not change for a rotated key")
-	}
-}
-
 func TestBigqueryConnection_WithSettings_keepsUnmanagedFields(t *testing.T) {
 	var remote BigqueryConnection
 	if err := json.Unmarshal([]byte(`{
@@ -147,8 +109,8 @@ func TestBigqueryConnection_WithSettings_keepsUnmanagedFields(t *testing.T) {
 
 	got := remote.WithSettings(BigqueryConnectionSettings{
 		Project:                "new-project",
-		Dataset:                "new_dataset",
-		RequireUserCredentials: true,
+		Dataset:                ptr("new_dataset"),
+		RequireUserCredentials: ptr(true),
 	})
 
 	if got.Project != "new-project" || got.Dataset != "new_dataset" || !got.RequireUserCredentials {
@@ -175,7 +137,7 @@ func TestBigqueryConnection_WithSettings_keepsUnmanagedFields(t *testing.T) {
 
 func TestBigqueryConnection_WithSettings_clearsKeyfile(t *testing.T) {
 	remote := BigqueryConnection{KeyfileContents: PlaceholderServiceAccountKeyFields()}
-	got := remote.WithSettings(BigqueryConnectionSettings{Project: "p", Dataset: "d"})
+	got := remote.WithSettings(BigqueryConnectionSettings{Project: "p", Dataset: ptr("d")})
 	if got.KeyfileContents != nil {
 		t.Fatalf("KeyfileContents = %v, want nil; the key must be set explicitly", got.KeyfileContents)
 	}
@@ -190,7 +152,7 @@ func TestBigqueryConnection_roundTripKeepsPerRoleAndAgentLimits(t *testing.T) {
 	}
 
 	for name, connection := range map[string]BigqueryConnection{
-		"save":     remote.WithSettings(BigqueryConnectionSettings{Project: "p", Dataset: "d"}),
+		"save":     remote.WithSettings(BigqueryConnectionSettings{Project: "p", Dataset: ptr("d")}),
 		"baseline": remote.Baseline(),
 	} {
 		body, err := json.Marshal(connection)
@@ -287,7 +249,7 @@ func TestBigqueryConnection_keepsJSONKeysTheStructDoesNotName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body, err := json.Marshal(connection.WithSettings(BigqueryConnectionSettings{Project: "my-project", Dataset: "analytics"}))
+	body, err := json.Marshal(connection.WithSettings(BigqueryConnectionSettings{Project: "my-project", Dataset: ptr("analytics")}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,9 +312,7 @@ func TestPlaceholderServiceAccountKeyFields_returnsCopy(t *testing.T) {
 	}
 }
 
-func strPtr(s string) *string { return &s }
-
-func int64Ptr(i int64) *int64 { return &i }
+func ptr[T any](v T) *T { return &v }
 
 func TestBigqueryConnectionMatchesSettings(t *testing.T) {
 	location := "US"
@@ -374,27 +334,27 @@ func TestBigqueryConnectionMatchesSettings(t *testing.T) {
 	}{
 		{
 			name:     "managed fields match, nil optionals are not checked",
-			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: "analytics", AllowUserCredentials: true},
+			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: ptr("analytics"), AllowUserCredentials: ptr(true)},
 			want:     true,
 		},
 		{
 			name:     "dataset differs",
-			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: "other", AllowUserCredentials: true},
+			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: ptr("other"), AllowUserCredentials: ptr(true)},
 			want:     false,
 		},
 		{
 			name:     "toggle differs",
-			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: "analytics", AllowUserCredentials: false},
+			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: ptr("analytics"), AllowUserCredentials: ptr(false)},
 			want:     false,
 		},
 		{
 			name:     "set location differs",
-			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: "analytics", AllowUserCredentials: true, Location: strPtr("EU")},
+			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: ptr("analytics"), AllowUserCredentials: ptr(true), Location: ptr("EU")},
 			want:     false,
 		},
 		{
 			name:     "set timeout differs",
-			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: "analytics", AllowUserCredentials: true, TimeoutSeconds: int64Ptr(60)},
+			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: ptr("analytics"), AllowUserCredentials: ptr(true), TimeoutSeconds: ptr(int64(60))},
 			want:     false,
 		},
 	}

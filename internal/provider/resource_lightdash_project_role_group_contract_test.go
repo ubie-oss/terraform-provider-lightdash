@@ -24,7 +24,7 @@ import (
 const contractProjectGroupResource = "lightdash_project_role_group.test"
 
 func contractProjectGroupConfig(f *fakeLightdash, role string) string {
-	return contractProviderBlock(f) + fmt.Sprintf(`
+	return contractProviderBlock(f.url) + fmt.Sprintf(`
 resource "lightdash_project_role_group" "test" {
   project_uuid = %q
   group_uuid   = %q

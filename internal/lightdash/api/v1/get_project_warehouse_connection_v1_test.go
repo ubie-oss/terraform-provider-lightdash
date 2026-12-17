@@ -19,6 +19,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/api"
@@ -94,4 +95,27 @@ func TestGetProjectWarehouseConnectionV1_rejectsNonKeyAuthentication(t *testing.
 			}
 		})
 	}
+}
+
+func TestGetProjectWarehouseConnectionV1_rejectsOrganizationCredentials(t *testing.T) {
+	host := "https://lightdash.test"
+	token := "test-token"
+	client, err := api.NewClient(&host, &token, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.HTTPClient.Transport = cannedResponse(`{"status":"ok","results":{"organizationWarehouseCredentialsUuid":"org-credentials-uuid",
+		"warehouseConnection":{"type":"bigquery","authenticationType":"private_key","project":"my-gcp","dataset":"analytics"}}}`)
+
+	_, err = GetProjectWarehouseConnectionV1(client, whProjectUUID)
+	if err == nil || !strings.Contains(err.Error(), "organization warehouse credentials") {
+		t.Fatalf("err = %v, want an error about organization warehouse credentials", err)
+	}
+}
+
+// cannedResponse answers every request with the same body, without a local port.
+type cannedResponse string
+
+func (c cannedResponse) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(c)))}, nil
 }
