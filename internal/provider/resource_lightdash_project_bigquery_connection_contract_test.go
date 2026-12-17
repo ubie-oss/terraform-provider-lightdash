@@ -262,6 +262,44 @@ func TestContractBigqueryConnectionLifecycle(t *testing.T) {
 	})
 }
 
+func TestContractBigqueryConnectionOmittedDatasetAndFlagsUseCreateDefaults(t *testing.T) {
+	skipInAcceptanceMode(t)
+	f := newBigqueryFake(t)
+	config := fmt.Sprintf(`
+provider "lightdash" {
+  host  = %q
+  token = "contract-test-token"
+}
+
+resource "lightdash_project_bigquery_connection" "test" {
+  project_uuid           = %q
+  gcp_project            = "my-gcp"
+  service_account_key_wo = %q
+  deletion_protection    = false
+}
+`, f.url, contractProjectUUID, bigqueryTestKeyJSON)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(bqContractResource, "dataset", ""),
+					resource.TestCheckResourceAttr(bqContractResource, "require_user_credentials", "false"),
+					resource.TestCheckResourceAttr(bqContractResource, "allow_user_credentials", "false"),
+					f.checkConnection(func(connection map[string]any, _ string) error {
+						if connection["dataset"] != "" || connection["requireUserCredentials"] != false || connection["allowUserCredentials"] != false {
+							return fmt.Errorf("create must send an empty dataset and both flags false: %v", connection)
+						}
+						return nil
+					}),
+				),
+			},
+		},
+	})
+}
+
 func TestContractBigqueryConnectionKeyChangeResendsKey(t *testing.T) {
 	skipInAcceptanceMode(t)
 	f := newBigqueryFake(t)

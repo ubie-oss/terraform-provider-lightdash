@@ -24,6 +24,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -111,10 +112,11 @@ func (r *bigqueryConnectionResource) Schema(ctx context.Context, req resource.Sc
 				},
 			},
 			"dataset": schema.StringAttribute{
-				Required:            true,
-				MarkdownDescription: "The BigQuery dataset that Lightdash uses.",
-				Validators: []validator.String{
-					ValidateNonEmptyString{},
+				Optional:            true,
+				Computed:            true,
+				MarkdownDescription: "The BigQuery dataset that Lightdash uses. When omitted, a new connection stores an empty dataset, and an update keeps the stored dataset.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
 			"location": schema.StringAttribute{
@@ -126,12 +128,20 @@ func (r *bigqueryConnectionResource) Schema(ctx context.Context, req resource.Sc
 				},
 			},
 			"require_user_credentials": schema.BoolAttribute{
-				Required:            true,
-				MarkdownDescription: "Whether every user must supply their own credentials. The provider sets this to `false` on destroy.",
+				Optional:            true,
+				Computed:            true,
+				MarkdownDescription: "Whether every user must supply their own credentials. When omitted, a new connection stores `false`, and an update keeps the stored value. The provider sets this to `false` on destroy.",
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"allow_user_credentials": schema.BoolAttribute{
-				Required:            true,
-				MarkdownDescription: "Whether users may supply their own credentials. The provider sets this to `false` on destroy.",
+				Optional:            true,
+				Computed:            true,
+				MarkdownDescription: "Whether users may supply their own credentials. When omitted, a new connection stores `false`, and an update keeps the stored value. The provider sets this to `false` on destroy.",
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
 			},
 			bigqueryServiceAccountKeyAttr: schema.StringAttribute{
 				Required:            true,
@@ -251,7 +261,7 @@ func (r *bigqueryConnectionResource) Create(ctx context.Context, req resource.Cr
 		return
 	}
 
-	resp.Diagnostics.Append(r.save(&plan, key, true, nil)...)
+	resp.Diagnostics.Append(r.save(&plan, key, true, nil, true)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -310,7 +320,14 @@ func (r *bigqueryConnectionResource) Update(ctx context.Context, req resource.Up
 	}
 
 	keyChanged := key.KeyID != state.ServiceAccountKeyID.ValueString()
-	resp.Diagnostics.Append(r.save(&plan, key, keyChanged || current == nil, current)...)
+	if !needsWarehouseWrite(current, bigqueryConnectionSettingsFromModel(&plan, current), keyChanged) {
+		// The plan leaves these unknown when the write-only key is unknown during plan. Apply knows the key.
+		plan.ServiceAccountKeyID = types.StringValue(key.KeyID)
+		plan.ClientEmail = types.StringValue(key.ClientEmail)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		return
+	}
+	resp.Diagnostics.Append(r.save(&plan, key, keyChanged || current == nil, current, false)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -387,15 +404,22 @@ func (r *bigqueryConnectionResource) ImportState(ctx context.Context, req resour
 }
 
 // save writes the managed settings onto current, which the caller read just before. current is nil when the project has no connection.
-func (r *bigqueryConnectionResource) save(model *bigqueryConnectionResourceModel, key *models.ServiceAccountKey, uploadKey bool, current *models.BigqueryConnection) diag.Diagnostics {
+// create is true only for Create. Its read-back errors say to import, because Create stores no state and the next apply refuses an existing connection.
+func (r *bigqueryConnectionResource) save(model *bigqueryConnectionResourceModel, key *models.ServiceAccountKey, uploadKey bool, current *models.BigqueryConnection, create bool) diag.Diagnostics {
 	var diags diag.Diagnostics
 	projectUUID := model.ProjectUUID.ValueString()
+	saveRecovery := "If the failure came after the connection test, Lightdash may have saved part of the change. The next plan shows any difference."
+	readBackRecovery := "The next plan shows any difference."
+	if create {
+		saveRecovery = "If the connection test failed, nothing was saved and apply can be retried. If saving failed, the next apply tells you to import when a connection already exists."
+		readBackRecovery = "The connection was saved. Import lightdash_project_bigquery_connection with this project UUID. Another apply will refuse it because the connection already exists."
+	}
 
 	connection := buildBigqueryConnectionForSave(current, model, key, uploadKey)
 	if err := r.service.Save(projectUUID, connection); err != nil {
 		diags.AddError(
 			"Error saving BigQuery connection",
-			fmt.Sprintf("Could not save the warehouse connection of project %s: %s. If the failure came after the connection test, Lightdash may have saved part of the change. The next plan shows any difference.", projectUUID, err.Error()),
+			fmt.Sprintf("Could not save the warehouse connection of project %s: %s. %s", projectUUID, err.Error(), saveRecovery),
 		)
 		return diags
 	}
@@ -405,21 +429,21 @@ func (r *bigqueryConnectionResource) save(model *bigqueryConnectionResourceModel
 	if err != nil {
 		diags.AddError(
 			"Error reading BigQuery connection",
-			fmt.Sprintf("Saved the warehouse connection of project %s, but could not read it back: %s. The change may be applied. The next plan shows any difference.", projectUUID, err.Error()),
+			fmt.Sprintf("Saved the warehouse connection of project %s, but could not read it back: %s. The change may be applied. %s", projectUUID, err.Error(), readBackRecovery),
 		)
 		return diags
 	}
 	if saved == nil {
 		diags.AddError(
 			"Error reading BigQuery connection",
-			fmt.Sprintf("The warehouse connection of project %s was not found after saving it. The change may be applied. The next plan shows any difference.", projectUUID),
+			fmt.Sprintf("The warehouse connection of project %s was not found after saving it. The change may be applied. %s", projectUUID, readBackRecovery),
 		)
 		return diags
 	}
-	if !saved.MatchesSettings(bigqueryConnectionSettingsFromModel(model)) {
+	if !saved.MatchesSettings(bigqueryConnectionSettingsFromModel(model, current)) {
 		diags.AddError(
 			"Saved BigQuery connection does not match",
-			fmt.Sprintf("The warehouse connection of project %s does not match the requested settings after saving. The change may be partly applied. The next plan shows any difference.", projectUUID),
+			fmt.Sprintf("The warehouse connection of project %s does not match the requested settings after saving. The change may be partly applied. %s", projectUUID, readBackRecovery),
 		)
 		return diags
 	}
@@ -431,13 +455,22 @@ func (r *bigqueryConnectionResource) save(model *bigqueryConnectionResourceModel
 	return diags
 }
 
+// needsWarehouseWrite reports whether Update must test and save.
+// A matching key id and matching managed settings, including a deletion_protection-only change, do not.
+func needsWarehouseWrite(current *models.BigqueryConnection, settings models.BigqueryConnectionSettings, keyChanged bool) bool {
+	if current == nil || keyChanged {
+		return true
+	}
+	return !current.MatchesSettings(settings)
+}
+
 // Lightdash keeps the saved key when KeyfileContents is nil.
 func buildBigqueryConnectionForSave(current *models.BigqueryConnection, model *bigqueryConnectionResourceModel, key *models.ServiceAccountKey, uploadKey bool) models.BigqueryConnection {
 	base := models.BigqueryConnection{}
 	if current != nil {
 		base = *current
 	}
-	connection := base.WithSettings(bigqueryConnectionSettingsFromModel(model))
+	connection := base.WithSettings(bigqueryConnectionSettingsFromModel(model, current))
 	if uploadKey {
 		connection.KeyfileContents = key.Fields
 	}
@@ -460,8 +493,10 @@ func serviceAccountKeyFromConfig(ctx context.Context, config tfsdk.Config) (*mod
 	return key, diags
 }
 
-func bigqueryConnectionSettingsFromModel(model *bigqueryConnectionResourceModel) models.BigqueryConnectionSettings {
-	return models.BigqueryConnectionSettings{
+// bigqueryConnectionSettingsFromModel keeps a stored dataset or credential flag when the plan value is null or unknown.
+// A new connection stores an empty dataset and both flags false.
+func bigqueryConnectionSettingsFromModel(model *bigqueryConnectionResourceModel, current *models.BigqueryConnection) models.BigqueryConnectionSettings {
+	settings := models.BigqueryConnectionSettings{
 		Project:                model.GCPProject.ValueString(),
 		Dataset:                model.Dataset.ValueString(),
 		Location:               stringValueOrNil(model.Location),
@@ -471,6 +506,19 @@ func bigqueryConnectionSettingsFromModel(model *bigqueryConnectionResourceModel)
 		Priority:               stringValueOrNil(model.Priority),
 		MaximumBytesBilled:     int64ValueOrNil(model.MaximumBytesBilled),
 	}
+	if current == nil {
+		return settings
+	}
+	if model.Dataset.IsNull() || model.Dataset.IsUnknown() {
+		settings.Dataset = current.Dataset
+	}
+	if model.RequireUserCredentials.IsNull() || model.RequireUserCredentials.IsUnknown() {
+		settings.RequireUserCredentials = current.RequireUserCredentials
+	}
+	if model.AllowUserCredentials.IsNull() || model.AllowUserCredentials.IsUnknown() {
+		settings.AllowUserCredentials = current.AllowUserCredentials
+	}
+	return settings
 }
 
 func applyBigqueryConnectionToModel(model *bigqueryConnectionResourceModel, connection *models.BigqueryConnection) {
