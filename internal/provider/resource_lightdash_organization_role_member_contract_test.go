@@ -24,7 +24,7 @@ import (
 const contractOrgMemberResource = "lightdash_organization_role_member.test"
 
 func contractOrgMemberConfig(f *fakeLightdash, role string) string {
-	return contractProviderBlock(f) + fmt.Sprintf(`
+	return contractProviderBlock(f.url) + fmt.Sprintf(`
 resource "lightdash_organization_role_member" "test" {
   organization_uuid = %q
   user_uuid         = %q

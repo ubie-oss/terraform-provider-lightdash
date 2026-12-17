@@ -33,6 +33,16 @@ type Client struct {
 	Semaphore  chan struct{}
 }
 
+const WarehouseOperationTimeout = 120 * time.Second
+
+func (c *Client) WithTimeout(timeout time.Duration) *Client {
+	copied := *c
+	httpClient := *c.HTTPClient
+	httpClient.Timeout = timeout
+	copied.HTTPClient = &httpClient
+	return &copied
+}
+
 func NewClient(host, token *string, maxConcurrentRequests *int64) (*Client, error) {
 	var maxRequests int64 = 10
 	if maxConcurrentRequests != nil {

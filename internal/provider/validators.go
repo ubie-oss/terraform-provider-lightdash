@@ -17,6 +17,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -38,11 +39,15 @@ func (v ValidateNonEmptyString) MarkdownDescription(ctx context.Context) string 
 
 // ValidateString performs the validation.
 func (v ValidateNonEmptyString) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+	// Unknown values are checked again once Terraform knows them, for example during validate with a variable.
+	if req.ConfigValue.IsUnknown() {
+		return
+	}
+	if req.ConfigValue.IsNull() {
 		resp.Diagnostics.AddAttributeError(
 			req.Path,
 			"Invalid String Value",
-			"String cannot be null or unknown",
+			"String cannot be null",
 		)
 		return
 	}
@@ -143,4 +148,30 @@ func (v ValidateOrganizationMemberRole) ValidateString(ctx context.Context, req 
 			fmt.Sprintf("%s. Got: %q", organizationMemberRoleDescription, req.ConfigValue.ValueString()),
 		)
 	}
+}
+
+type ValidateStringOneOf struct {
+	Values []string
+}
+
+func (v ValidateStringOneOf) Description(ctx context.Context) string {
+	return fmt.Sprintf("must be one of: %s", strings.Join(v.Values, ", "))
+}
+
+func (v ValidateStringOneOf) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v ValidateStringOneOf) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if slices.Contains(v.Values, req.ConfigValue.ValueString()) {
+		return
+	}
+	resp.Diagnostics.AddAttributeError(
+		req.Path,
+		"Invalid String Value",
+		fmt.Sprintf("%s. Got: %q", v.Description(ctx), req.ConfigValue.ValueString()),
+	)
 }

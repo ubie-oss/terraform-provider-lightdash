@@ -48,3 +48,55 @@ func TestValidateOrganizationMemberRole(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateNonEmptyString(t *testing.T) {
+	tests := []struct {
+		name    string
+		value   types.String
+		wantErr bool
+	}{
+		{name: "non-empty", value: types.StringValue("analytics"), wantErr: false},
+		{name: "unknown is skipped", value: types.StringUnknown(), wantErr: false},
+		{name: "null", value: types.StringNull(), wantErr: true},
+		{name: "empty", value: types.StringValue("  "), wantErr: true},
+		{name: "empty string", value: types.StringValue(""), wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp := validator.StringResponse{}
+			ValidateNonEmptyString{}.ValidateString(context.Background(), validator.StringRequest{
+				Path:        path.Root("dataset"),
+				ConfigValue: tt.value,
+			}, &resp)
+			if got := resp.Diagnostics.HasError(); got != tt.wantErr {
+				t.Errorf("HasError() = %v, want %v (diagnostics: %v)", got, tt.wantErr, resp.Diagnostics)
+			}
+		})
+	}
+}
+
+func TestValidateStringOneOf(t *testing.T) {
+	v := ValidateStringOneOf{Values: []string{"interactive", "batch"}}
+	cases := []struct {
+		name    string
+		value   types.String
+		wantErr bool
+	}{
+		{"allowed", types.StringValue("batch"), false},
+		{"null is skipped", types.StringNull(), false},
+		{"unknown is skipped", types.StringUnknown(), false},
+		{"other value", types.StringValue("Batch"), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := validator.StringResponse{}
+			v.ValidateString(context.Background(), validator.StringRequest{
+				Path:        path.Root("priority"),
+				ConfigValue: tc.value,
+			}, &resp)
+			if resp.Diagnostics.HasError() != tc.wantErr {
+				t.Fatalf("HasError = %v, want %v: %v", resp.Diagnostics.HasError(), tc.wantErr, resp.Diagnostics)
+			}
+		})
+	}
+}

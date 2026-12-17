@@ -141,6 +141,7 @@ func (p *lightdashProvider) Resources(ctx context.Context) []func() resource.Res
 		NewProjectAgentEvaluationsResource,
 		NewOAuthApplicationResource,
 		NewProjectResource,
+		NewProjectBigqueryConnectionResource,
 		NewUserAttributeResource,
 	}
 }
@@ -157,6 +158,7 @@ func (p *lightdashProvider) DataSources(ctx context.Context) []func() datasource
 		NewOrganizationMembersByEmailsDataSource,
 		NewProjectDataSource,
 		NewProjectAgentDataSource,
+		NewProjectBigqueryConnectionDataSource,
 		NewProjectsDataSource,
 		NewProjectMembersDataSource,
 		NewProjectGroupAccessesDataSource,

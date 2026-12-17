@@ -16,6 +16,7 @@ package api
 
 import (
 	"testing"
+	"time"
 )
 
 func TestNewClient(t *testing.T) {
@@ -102,5 +103,24 @@ func TestNewClient(t *testing.T) {
 	}
 	if client.Token != "" {
 		t.Errorf("Expected empty Token, got: %s", client.Token)
+	}
+}
+
+func TestClient_WithTimeout_copiesWithoutChangingOriginal(t *testing.T) {
+	host := "example.com"
+	client, err := NewClient(&host, nil, nil)
+	if err != nil {
+		t.Fatalf("Error creating client: %s", err.Error())
+	}
+
+	slow := client.WithTimeout(WarehouseOperationTimeout)
+	if slow.HTTPClient.Timeout != WarehouseOperationTimeout {
+		t.Fatalf("copy timeout = %s, want %s", slow.HTTPClient.Timeout, WarehouseOperationTimeout)
+	}
+	if client.HTTPClient.Timeout != 10*time.Second {
+		t.Fatalf("original timeout changed to %s", client.HTTPClient.Timeout)
+	}
+	if slow.HostUrl != client.HostUrl || slow.Token != client.Token {
+		t.Fatal("copy must keep host and token")
 	}
 }

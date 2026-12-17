@@ -91,14 +91,13 @@ var contractFake = sync.OnceValue(func() *fakeLightdash {
 	return f
 })
 
-// contractProviderBlock configures the provider to talk to the fake server.
-func contractProviderBlock(f *fakeLightdash) string {
+func contractProviderBlock(url string) string {
 	return fmt.Sprintf(`
 provider "lightdash" {
   host  = %q
   token = "contract-test-token"
 }
-`, f.url)
+`, url)
 }
 
 // skipInAcceptanceMode keeps these tests out of the TF_ACC run. Acceptance tests in

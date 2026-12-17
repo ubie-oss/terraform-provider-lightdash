@@ -38,10 +38,13 @@ func TestAccOrganizationRoleMemberResource_member(t *testing.T) {
 	if !isIntegrationTestMode() {
 		t.Skip("Skipping acceptance test for lightdash_organization_role_member")
 	}
-	email := strings.TrimSpace(os.Getenv(orgRoleMemberTestEmailEnvVar))
-	if email == "" {
-		t.Skipf("Skipping acceptance test: %s is not set", orgRoleMemberTestEmailEnvVar)
+	switch decideOrgRoleMemberAcceptance(os.Getenv(orgRoleMemberAcceptanceEnvVar), os.Getenv(orgRoleMemberTestEmailEnvVar)) {
+	case orgRoleMemberAcceptanceFail:
+		t.Fatalf("%s=1 requires %s to name a dedicated test user", orgRoleMemberAcceptanceEnvVar, orgRoleMemberTestEmailEnvVar)
+	case orgRoleMemberAcceptanceSkip:
+		t.Skipf("Skipping acceptance test: set %s=1 to change the organization role of the user named by %s", orgRoleMemberAcceptanceEnvVar, orgRoleMemberTestEmailEnvVar)
 	}
+	email := strings.TrimSpace(os.Getenv(orgRoleMemberTestEmailEnvVar))
 
 	providerConfig, err := getProviderConfig()
 	if err != nil {
@@ -147,5 +150,53 @@ func checkOrgRoleMemberDefaultAfterDestroy(target orgRoleMemberTestTarget) resou
 			return fmt.Errorf("organization role after destroy is %q, want %q", role, models.ORGANIZATION_MEMBER_ROLE)
 		}
 		return nil
+	}
+}
+
+const orgRoleMemberAcceptanceEnvVar = "LIGHTDASH_TEST_ACC_ORGANIZATION_ROLE_MEMBER"
+
+type orgRoleMemberAcceptanceDecision int
+
+const (
+	orgRoleMemberAcceptanceSkip orgRoleMemberAcceptanceDecision = iota
+	orgRoleMemberAcceptanceFail
+	orgRoleMemberAcceptanceRun
+)
+
+func decideOrgRoleMemberAcceptance(optIn, email string) orgRoleMemberAcceptanceDecision {
+	if strings.TrimSpace(optIn) != "1" {
+		return orgRoleMemberAcceptanceSkip
+	}
+	if strings.TrimSpace(email) == "" {
+		return orgRoleMemberAcceptanceFail
+	}
+	return orgRoleMemberAcceptanceRun
+}
+
+func TestDecideOrgRoleMemberAcceptance(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		optIn string
+		email string
+		want  orgRoleMemberAcceptanceDecision
+	}{
+		{name: "unset", want: orgRoleMemberAcceptanceSkip},
+		{name: "email without opt-in", optIn: "", email: "dedicated@example.com", want: orgRoleMemberAcceptanceSkip},
+		{name: "opt-in with space", optIn: " 1 ", email: "dedicated@example.com", want: orgRoleMemberAcceptanceRun},
+		{name: "other truthy value skips", optIn: "true", email: "dedicated@example.com", want: orgRoleMemberAcceptanceSkip},
+		{name: "opt-in without email", optIn: "1", want: orgRoleMemberAcceptanceFail},
+		{name: "opt-in with blank email", optIn: "1", email: "  ", want: orgRoleMemberAcceptanceFail},
+		{name: "opt-in with email", optIn: "1", email: " dedicated@example.com ", want: orgRoleMemberAcceptanceRun},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := decideOrgRoleMemberAcceptance(tt.optIn, tt.email); got != tt.want {
+				t.Fatalf("decideOrgRoleMemberAcceptance(%q, %q) = %v, want %v", tt.optIn, tt.email, got, tt.want)
+			}
+		})
 	}
 }
