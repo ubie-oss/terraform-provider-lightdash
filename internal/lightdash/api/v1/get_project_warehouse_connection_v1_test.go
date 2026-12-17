@@ -113,7 +113,6 @@ func TestGetProjectWarehouseConnectionV1_rejectsOrganizationCredentials(t *testi
 	}
 }
 
-// cannedResponse answers every request with the same body, without a local port.
 type cannedResponse string
 
 func (c cannedResponse) RoundTrip(*http.Request) (*http.Response, error) {

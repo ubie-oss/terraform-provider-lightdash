@@ -25,7 +25,6 @@ import (
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/services"
 )
 
-// Ensure provider defined types fully satisfy framework interfaces.
 var (
 	_ datasource.DataSource              = &projectBigqueryConnectionDataSource{}
 	_ datasource.DataSourceWithConfigure = &projectBigqueryConnectionDataSource{}
@@ -35,24 +34,20 @@ func NewProjectBigqueryConnectionDataSource() datasource.DataSource {
 	return &projectBigqueryConnectionDataSource{}
 }
 
-// projectBigqueryConnectionDataSource reads the managed, non-sensitive settings of a BigQuery connection.
 type projectBigqueryConnectionDataSource struct {
 	client *api.Client
 }
 
-// projectBigqueryConnectionDataSourceModel describes the data source data model.
 type projectBigqueryConnectionDataSourceModel struct {
 	bigqueryConnectionSettingsModel
 	ID          types.String `tfsdk:"id"`
 	ProjectUUID types.String `tfsdk:"project_uuid"`
 }
 
-// Metadata defines the metadata for the data source.
 func (d *projectBigqueryConnectionDataSource) Metadata(ctx context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_project_bigquery_connection"
 }
 
-// Schema defines the schema for the data source.
 func (d *projectBigqueryConnectionDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	markdownDescription, err := readMarkdownDescription(ctx, "internal/provider/docs/data_sources/data_source_lightdash_project_bigquery_connection.md")
 	if err != nil {
@@ -111,7 +106,6 @@ func (d *projectBigqueryConnectionDataSource) Schema(ctx context.Context, req da
 	}
 }
 
-// Configure configures the data source.
 func (d *projectBigqueryConnectionDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	// Prevent panic if the provider has not been configured.
 	if req.ProviderData == nil {
@@ -129,7 +123,7 @@ func (d *projectBigqueryConnectionDataSource) Configure(ctx context.Context, req
 	d.client = client
 }
 
-// Read reads the data source. It never returns key material, because Lightdash does not send it.
+// It never returns key material, because Lightdash does not send it.
 func (d *projectBigqueryConnectionDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	var state projectBigqueryConnectionDataSourceModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &state)...)
@@ -138,7 +132,7 @@ func (d *projectBigqueryConnectionDataSource) Read(ctx context.Context, req data
 	}
 
 	projectUUID := state.ProjectUUID.ValueString()
-	connection, err := services.NewProjectBigqueryConnectionService(d.client).Get(projectUUID)
+	connection, err := services.NewProjectBigqueryConnectionService(d.client).GetIfExists(projectUUID)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to read BigQuery connection",

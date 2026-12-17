@@ -33,7 +33,7 @@ func NewProjectBigqueryConnectionService(client *api.Client) *ProjectBigqueryCon
 	return &ProjectBigqueryConnectionService{client: client}
 }
 
-// resetConnections holds the connections that Reset wrote a placeholder key to. Lightdash never returns the key,
+// resetConnections holds the connections that ResetWithoutTest wrote a placeholder key to. Lightdash never returns the key,
 // so this is the only way to recognize them. Each Terraform run configures a new client, so an entry lasts one run.
 var resetConnections sync.Map
 
@@ -44,8 +44,7 @@ type resetConnection struct {
 
 var ErrNoConnectionToReset = errors.New("project has no warehouse connection to reset")
 
-// Get returns nil when the project has no warehouse connection yet.
-func (s *ProjectBigqueryConnectionService) Get(projectUUID string) (*models.BigqueryConnection, error) {
+func (s *ProjectBigqueryConnectionService) GetIfExists(projectUUID string) (*models.BigqueryConnection, error) {
 	connection, err := apiv1.GetProjectWarehouseConnectionV1(s.client, projectUUID)
 	if errors.Is(err, apiv1.ErrNoWarehouseConnection) {
 		return nil, nil
@@ -66,9 +65,8 @@ func (s *ProjectBigqueryConnectionService) Save(projectUUID string, connection m
 	return nil
 }
 
-// Reset writes the baseline connection back with a placeholder key, without testing it, so a revoked key does not block destroy.
-func (s *ProjectBigqueryConnectionService) Reset(projectUUID string) error {
-	current, err := s.Get(projectUUID)
+func (s *ProjectBigqueryConnectionService) ResetWithoutTest(projectUUID string) error {
+	current, err := s.GetIfExists(projectUUID)
 	if err != nil {
 		return err
 	}
@@ -76,7 +74,6 @@ func (s *ProjectBigqueryConnectionService) Reset(projectUUID string) error {
 		return ErrNoConnectionToReset
 	}
 	baseline := current.Baseline()
-	baseline.KeyfileContents = models.PlaceholderServiceAccountKeyFields()
 	if err := apiv1.UpdateProjectWarehouseCredentialsV1(s.client, projectUUID, baseline); err != nil {
 		return fmt.Errorf("failed to reset warehouse connection of project (%s): %w", projectUUID, err)
 	}
@@ -84,8 +81,7 @@ func (s *ProjectBigqueryConnectionService) Reset(projectUUID string) error {
 	return nil
 }
 
-// WasReset reports whether Reset ran for the project earlier in this Terraform run.
-func (s *ProjectBigqueryConnectionService) WasReset(projectUUID string) bool {
+func (s *ProjectBigqueryConnectionService) WasResetInThisRun(projectUUID string) bool {
 	_, ok := resetConnections.Load(resetConnection{s.client, projectUUID})
 	return ok
 }

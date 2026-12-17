@@ -29,7 +29,6 @@ type updateProjectWarehouseCredentialsV1Response struct {
 }
 
 // Lightdash keeps the saved key when KeyfileContents is nil.
-// The request body is never logged because it can contain the key.
 func UpdateProjectWarehouseCredentialsV1(c *api.Client, projectUUID string, connection models.BigqueryConnection) error {
 	body, err := json.Marshal(warehouseConnectionRequestV1{WarehouseConnection: connection})
 	if err != nil {

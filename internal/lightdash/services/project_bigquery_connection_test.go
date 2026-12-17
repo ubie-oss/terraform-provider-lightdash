@@ -80,7 +80,7 @@ func newBigqueryServiceTestServer(t *testing.T, currentJSON string, testOK bool,
 func TestProjectBigqueryConnectionService_resetWritesBaselineWithPlaceholderKey(t *testing.T) {
 	service, calls := newBigqueryServiceTestServer(t, bqServiceCurrentConnection, true, http.StatusOK)
 
-	if err := service.Reset(bqServiceProjectUUID); err != nil {
+	if err := service.ResetWithoutTest(bqServiceProjectUUID); err != nil {
 		t.Fatalf("Reset: %v", err)
 	}
 
@@ -113,7 +113,7 @@ func TestProjectBigqueryConnectionService_resetWritesBaselineWithPlaceholderKey(
 func TestProjectBigqueryConnectionService_resetSucceedsWhenConnectionTestFails(t *testing.T) {
 	service, calls := newBigqueryServiceTestServer(t, bqServiceCurrentConnection, false, http.StatusOK)
 
-	if err := service.Reset(bqServiceProjectUUID); err != nil {
+	if err := service.ResetWithoutTest(bqServiceProjectUUID); err != nil {
 		t.Fatalf("Reset must not depend on the connection test: %v", err)
 	}
 	if (*calls)[len(*calls)-1].method != http.MethodPut {
@@ -142,7 +142,7 @@ func TestProjectBigqueryConnectionService_saveSkipsPutWhenTestFails(t *testing.T
 func TestProjectBigqueryConnectionService_resetReturnsNotFound(t *testing.T) {
 	service, _ := newBigqueryServiceTestServer(t, "", true, http.StatusNotFound)
 
-	err := service.Reset(bqServiceProjectUUID)
+	err := service.ResetWithoutTest(bqServiceProjectUUID)
 	if !errors.Is(err, api.ErrNotFound) {
 		t.Fatalf("err = %v, want api.ErrNotFound", err)
 	}
@@ -151,7 +151,7 @@ func TestProjectBigqueryConnectionService_resetReturnsNotFound(t *testing.T) {
 func TestProjectBigqueryConnectionService_getReturnsNilWhenProjectHasNoConnection(t *testing.T) {
 	service, _ := newBigqueryServiceTestServer(t, `{"status":"ok","results":{"warehouseConnection":null}}`, true, http.StatusOK)
 
-	connection, err := service.Get(bqServiceProjectUUID)
+	connection, err := service.GetIfExists(bqServiceProjectUUID)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestProjectBigqueryConnectionService_getReturnsNilWhenProjectHasNoConnectio
 func TestProjectBigqueryConnectionService_resetWithoutConnectionWritesNothing(t *testing.T) {
 	service, calls := newBigqueryServiceTestServer(t, `{"status":"ok","results":{"warehouseConnection":null}}`, true, http.StatusOK)
 
-	err := service.Reset(bqServiceProjectUUID)
+	err := service.ResetWithoutTest(bqServiceProjectUUID)
 	if !errors.Is(err, ErrNoConnectionToReset) {
 		t.Fatalf("err = %v, want ErrNoConnectionToReset", err)
 	}

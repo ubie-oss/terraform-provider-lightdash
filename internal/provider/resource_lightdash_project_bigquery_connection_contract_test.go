@@ -30,25 +30,22 @@ import (
 
 const bqContractResource = "lightdash_project_bigquery_connection.test"
 
-// bigqueryRotatedTestKeyJSON is a second key with its own private_key_id, used to check that a changed key is sent again.
 const bigqueryRotatedTestKeyJSON = `{"type":"service_account","private_key_id":"rotated-key-id","client_email":"rotated@my-gcp.iam.gserviceaccount.com","private_key":"fake-rotated"}`
 
-// bigqueryFake stands in for the Lightdash endpoints the resource calls. Like Lightdash, it keeps the saved key
-// apart from the connection, never returns it, and keeps it when a PUT omits it. It records the key ID of each key,
-// so tests can tell which key was sent.
+// Like Lightdash, it never returns the saved key, and keeps it when a PUT omits it.
 type bigqueryFake struct {
 	mu              sync.Mutex
 	url             string
-	connection      map[string]any // nil means the project has no warehouse connection
-	savedKeyID      string         // key ID of the key Lightdash holds; empty when none
-	lastPutKeyID    string         // key ID of the key the last PUT sent; empty when it sent none
+	connection      map[string]any
+	savedKeyID      string
+	lastPutKeyID    string
 	putCount        int
 	putSucceeded    bool
 	verifyOK        bool
 	projectMissing  bool
 	failPut         bool
 	failGetAfterPut bool
-	storeDatasetAs  string // when set, a PUT stores this dataset instead of the requested one
+	storeDatasetAs  string
 }
 
 func newBigqueryFake(t *testing.T) *bigqueryFake {
@@ -120,7 +117,6 @@ func (f *bigqueryFake) put(w http.ResponseWriter, r *http.Request) {
 	writeContractOK(w, map[string]any{})
 }
 
-// fakeKeyID reads a keyfile's key ID the way the provider does, so tests compare keys, not only presence.
 func fakeKeyID(keyfile any) string {
 	raw, err := json.Marshal(keyfile)
 	if err != nil {
@@ -180,7 +176,6 @@ resource "lightdash_project_bigquery_connection" "test" {
 `, contractProjectUUID, dataset, keyJSON)
 }
 
-// contractKeyID returns the key ID the provider computes for a key.
 func contractKeyID(t *testing.T, keyJSON string) string {
 	t.Helper()
 	key, err := models.ParseServiceAccountKey(keyJSON)
@@ -209,7 +204,6 @@ func TestContractBigqueryConnectionLifecycle(t *testing.T) {
 		}),
 		Steps: []resource.TestStep{
 			{
-				// Starts without a connection, so the first apply creates it with the key.
 				Config: bigqueryContractConfig(f, "analytics"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(bqContractResource, "service_account_key_id", keyID),
@@ -299,7 +293,6 @@ func TestContractBigqueryConnectionKeyChangeResendsKey(t *testing.T) {
 				Config: bigqueryContractConfig(f, "analytics"),
 			},
 			{
-				// The config key changed, so the new key is sent even though no other setting changed.
 				Config: bigqueryContractConfigWithKey(f, "analytics", bigqueryRotatedTestKeyJSON),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(bqContractResource, "service_account_key_id", rotated),
@@ -358,8 +351,6 @@ func TestContractBigqueryConnectionDestroySucceedsWhenKeyIsRevoked(t *testing.T)
 				Config: bigqueryContractConfig(f, "analytics"),
 			},
 			{
-				// The connection test now fails, as it does after the key is revoked. The config stays the same,
-				// so this step plans nothing, and the destroy at the end must still succeed.
 				PreConfig: func() {
 					f.mu.Lock()
 					defer f.mu.Unlock()

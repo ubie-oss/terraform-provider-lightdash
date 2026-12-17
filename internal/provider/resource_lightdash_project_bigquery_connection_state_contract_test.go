@@ -21,7 +21,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
-// managedBigqueryAttributes are the settings that both the resource state and the data source hold.
 var managedBigqueryAttributes = []string{
 	"gcp_project",
 	"dataset",
@@ -32,7 +31,6 @@ var managedBigqueryAttributes = []string{
 	"maximum_bytes_billed",
 }
 
-// checkStateMatchesLightdash compares each managed attribute in state with what the data source reads from the fake Lightdash.
 // The key and key ID are not compared, because Lightdash never returns them.
 func checkStateMatchesLightdash() resource.TestCheckFunc {
 	checks := make([]resource.TestCheckFunc, 0, len(managedBigqueryAttributes))
@@ -42,8 +40,7 @@ func checkStateMatchesLightdash() resource.TestCheckFunc {
 	return resource.ComposeTestCheckFunc(checks...)
 }
 
-// bigqueryStateConfig declares the resource and a data source that reads it back. The data source waits for the resource,
-// so it is not read before the connection exists.
+// The data source waits for the resource, so it is not read before the connection exists.
 func bigqueryStateConfig(f *bigqueryFake, maximumBytesBilled int64) string {
 	return contractProviderBlock(f.url) + fmt.Sprintf(`
 resource "lightdash_project_bigquery_connection" "test" {
@@ -88,7 +85,6 @@ func TestContractBigqueryConnectionStateMatchesLightdash(t *testing.T) {
 				),
 			},
 			{
-				// Lightdash changes the limit outside Terraform. The next refresh must show the drift as a planned change.
 				PreConfig: func() {
 					f.mu.Lock()
 					defer f.mu.Unlock()

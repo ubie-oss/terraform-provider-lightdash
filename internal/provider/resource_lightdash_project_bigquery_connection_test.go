@@ -93,7 +93,7 @@ func TestBuildBigqueryConnectionForSave_keyOnlyWhenUploading(t *testing.T) {
 		MaximumBytesBilled:     types.Int64Null(),
 	}
 
-	withoutKey := buildBigqueryConnectionForSave(&current, model.settings(), nil)
+	withoutKey := buildBigqueryConnectionForSave(&current, model.overrides(), nil)
 	if withoutKey.KeyfileContents != nil {
 		t.Fatalf("key must not be sent when the key ID is unchanged: %v", withoutKey.KeyfileContents)
 	}
@@ -111,7 +111,7 @@ func TestBuildBigqueryConnectionForSave_keyOnlyWhenUploading(t *testing.T) {
 		t.Fatalf("timeout must be applied and unknown priority must be skipped: %+v", withoutKey)
 	}
 
-	withKey := buildBigqueryConnectionForSave(&current, model.settings(), key)
+	withKey := buildBigqueryConnectionForSave(&current, model.overrides(), key)
 	if rawString(t, withKey.KeyfileContents["client_email"]) != key.ClientEmail {
 		t.Fatalf("key must be sent when the key ID changes: %v", withKey.KeyfileContents)
 	}
@@ -127,7 +127,7 @@ func TestBuildBigqueryConnectionForSave_nilCurrentStartsFromEmptyConnection(t *t
 		Dataset:    types.StringValue("analytics"),
 	}
 
-	connection := buildBigqueryConnectionForSave(nil, model.settings(), key)
+	connection := buildBigqueryConnectionForSave(nil, model.overrides(), key)
 
 	if connection.Type != models.WarehouseTypeBigquery || connection.AuthenticationType != models.BigqueryAuthPrivateKey {
 		t.Fatalf("type/auth = %q/%q, want bigquery/private_key", connection.Type, connection.AuthenticationType)
@@ -166,7 +166,7 @@ func TestBuildBigqueryConnectionForSave_omittedDatasetAndCredentialFlags(t *test
 		},
 	}
 	for _, model := range omitted {
-		created := buildBigqueryConnectionForSave(nil, model.settings(), key)
+		created := buildBigqueryConnectionForSave(nil, model.overrides(), key)
 		if created.Dataset != "" || created.RequireUserCredentials || created.AllowUserCredentials {
 			t.Fatalf("create defaults = dataset %q require %v allow %v", created.Dataset, created.RequireUserCredentials, created.AllowUserCredentials)
 		}
@@ -179,7 +179,7 @@ func TestBuildBigqueryConnectionForSave_omittedDatasetAndCredentialFlags(t *test
 			t.Fatalf("create body must send the defaults: %s", encoded)
 		}
 
-		kept := buildBigqueryConnectionForSave(current, model.settings(), nil)
+		kept := buildBigqueryConnectionForSave(current, model.overrides(), nil)
 		if kept.Dataset != "analytics" || !kept.RequireUserCredentials || !kept.AllowUserCredentials {
 			t.Fatalf("update must keep stored values: dataset %q require %v allow %v", kept.Dataset, kept.RequireUserCredentials, kept.AllowUserCredentials)
 		}
@@ -191,7 +191,7 @@ func TestBuildBigqueryConnectionForSave_omittedDatasetAndCredentialFlags(t *test
 		RequireUserCredentials: types.BoolValue(false),
 		AllowUserCredentials:   types.BoolValue(false),
 	}
-	replaced := buildBigqueryConnectionForSave(current, explicit.settings(), nil)
+	replaced := buildBigqueryConnectionForSave(current, explicit.overrides(), nil)
 	if replaced.Dataset != "" || replaced.RequireUserCredentials || replaced.AllowUserCredentials {
 		t.Fatalf("explicit empty dataset and false flags must replace stored values: dataset %q require %v allow %v", replaced.Dataset, replaced.RequireUserCredentials, replaced.AllowUserCredentials)
 	}

@@ -17,6 +17,7 @@ package models
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"reflect"
 	"strings"
 )
@@ -30,17 +31,17 @@ const (
 // BigqueryConnection holds the fields that the provider manages. JSON keys it does not name are kept in
 // unmanaged and written back, so a full PUT does not clear them.
 type BigqueryConnection struct {
-	Type                   string                     `json:"type"`
-	AuthenticationType     string                     `json:"authenticationType"`
-	Project                string                     `json:"project"`
-	Dataset                string                     `json:"dataset"`
-	Location               *string                    `json:"location,omitempty"`
-	KeyfileContents        map[string]json.RawMessage `json:"keyfileContents,omitempty"`
-	RequireUserCredentials bool                       `json:"requireUserCredentials"`
-	AllowUserCredentials   bool                       `json:"allowUserCredentials"`
-	TimeoutSeconds         *int64                     `json:"timeoutSeconds,omitempty"`
-	Priority               *string                    `json:"priority,omitempty"`
-	MaximumBytesBilled     *int64                     `json:"maximumBytesBilled,omitempty"`
+	Type                   string                  `json:"type"`
+	AuthenticationType     string                  `json:"authenticationType"`
+	Project                string                  `json:"project"`
+	Dataset                string                  `json:"dataset"`
+	Location               *string                 `json:"location,omitempty"`
+	KeyfileContents        ServiceAccountKeyFields `json:"keyfileContents,omitempty"`
+	RequireUserCredentials bool                    `json:"requireUserCredentials"`
+	AllowUserCredentials   bool                    `json:"allowUserCredentials"`
+	TimeoutSeconds         *int64                  `json:"timeoutSeconds,omitempty"`
+	Priority               *string                 `json:"priority,omitempty"`
+	MaximumBytesBilled     *int64                  `json:"maximumBytesBilled,omitempty"`
 
 	unmanaged map[string]json.RawMessage
 }
@@ -98,9 +99,7 @@ func (c BigqueryConnection) MarshalJSON() ([]byte, error) {
 	return json.Marshal(merged)
 }
 
-// BigqueryConnectionSettings keeps the stored value for each nil field. A new connection has no stored values,
-// so a nil dataset is saved as empty and a nil credential flag as false.
-type BigqueryConnectionSettings struct {
+type BigqueryConnectionOverrides struct {
 	Project                string
 	Dataset                *string
 	Location               *string
@@ -111,15 +110,18 @@ type BigqueryConnectionSettings struct {
 	MaximumBytesBilled     *int64
 }
 
-// ServiceAccountKey is a parsed key file. Fields holds the whole key object, unchanged, so the upload keeps fields the provider does not read.
+type ServiceAccountKeyFields map[string]json.RawMessage
+
+func (ServiceAccountKeyFields) Format(state fmt.State, _ rune) {
+	_, _ = io.WriteString(state, "[REDACTED]")
+}
+
 type ServiceAccountKey struct {
-	Fields      map[string]json.RawMessage
+	Fields      ServiceAccountKeyFields
 	ClientEmail string
 	KeyID       string
 }
 
-// ParseServiceAccountKey checks only the fields the provider uses, so a schema change in the key file does not block a save.
-// Errors name a field but never echo its value.
 func ParseServiceAccountKey(raw string) (*ServiceAccountKey, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(raw), &fields); err != nil {
@@ -152,7 +154,6 @@ func ParseServiceAccountKey(raw string) (*ServiceAccountKey, error) {
 	}, nil
 }
 
-// requiredKeyString reads a non-empty string field. Its error names the field, not the value.
 func requiredKeyString(fields map[string]json.RawMessage, name string) (string, error) {
 	var value string
 	if err := json.Unmarshal(fields[name], &value); err != nil || value == "" {
@@ -161,8 +162,7 @@ func requiredKeyString(fields map[string]json.RawMessage, name string) (string, 
 	return value, nil
 }
 
-// WithSettings clears KeyfileContents, so the key is sent only when set explicitly; Lightdash never returns it.
-func (c BigqueryConnection) WithSettings(s BigqueryConnectionSettings) BigqueryConnection {
+func (c BigqueryConnection) WithOverrides(s BigqueryConnectionOverrides) BigqueryConnection {
 	c.Type = WarehouseTypeBigquery
 	c.AuthenticationType = BigqueryAuthPrivateKey
 	c.KeyfileContents = nil
@@ -191,8 +191,7 @@ func (c BigqueryConnection) WithSettings(s BigqueryConnectionSettings) BigqueryC
 	return c
 }
 
-// MatchesSettings ignores nil settings.
-func (c BigqueryConnection) MatchesSettings(s BigqueryConnectionSettings) bool {
+func (c BigqueryConnection) MatchesOverrides(s BigqueryConnectionOverrides) bool {
 	return c.Project == s.Project &&
 		optionalMatches(&c.Dataset, s.Dataset) &&
 		optionalMatches(&c.RequireUserCredentials, s.RequireUserCredentials) &&
@@ -207,22 +206,18 @@ func optionalMatches[T comparable](got *T, want *T) bool {
 	return want == nil || (got != nil && *got == *want)
 }
 
-// Baseline leaves KeyfileContents nil, so Lightdash keeps the saved key. It keeps the cost limits.
 func (c BigqueryConnection) Baseline() BigqueryConnection {
 	c.Type = WarehouseTypeBigquery
 	c.AuthenticationType = BigqueryAuthPrivateKey
-	c.KeyfileContents = nil
+	c.KeyfileContents = PlaceholderServiceAccountKeyFields()
 	c.RequireUserCredentials = false
 	c.AllowUserCredentials = false
 	return c
 }
 
 // PlaceholderServiceAccountKeyFields is non-empty, so Lightdash accepts it, but it cannot authenticate.
-// It returns a new map on each call, so callers cannot change a shared placeholder.
-//
-//nolint:gosec // placeholder values, not a credential
-func PlaceholderServiceAccountKeyFields() map[string]json.RawMessage {
-	return map[string]json.RawMessage{
+func PlaceholderServiceAccountKeyFields() ServiceAccountKeyFields {
+	return ServiceAccountKeyFields{
 		"type":           json.RawMessage(`"service_account"`),
 		"project_id":     json.RawMessage(`"placeholder"`),
 		"private_key_id": json.RawMessage(`"placeholder"`),

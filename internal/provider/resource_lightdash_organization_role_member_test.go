@@ -32,7 +32,6 @@ import (
 
 // orgRoleMemberTestEmailEnvVar names a DEDICATED test user in the organization. Never point it at a
 // real employee: this test changes that user's organization role (member -> viewer -> member).
-// The on/off switch is LIGHTDASH_TEST_ACC_ORGANIZATION_ROLE_MEMBER, not this email.
 const orgRoleMemberTestEmailEnvVar = "LIGHTDASH_TEST_ORG_MEMBER_EMAIL"
 
 func TestAccOrganizationRoleMemberResource_member(t *testing.T) {
@@ -156,7 +155,6 @@ func checkOrgRoleMemberDefaultAfterDestroy(target orgRoleMemberTestTarget) resou
 
 const orgRoleMemberAcceptanceEnvVar = "LIGHTDASH_TEST_ACC_ORGANIZATION_ROLE_MEMBER"
 
-// orgRoleMemberAcceptanceDecision is skip, fail, or run for the live organization-role test.
 type orgRoleMemberAcceptanceDecision int
 
 const (
@@ -165,8 +163,6 @@ const (
 	orgRoleMemberAcceptanceRun
 )
 
-// decideOrgRoleMemberAcceptance treats optIn as the switch and email as the target user.
-// Anything other than "1" skips. "1" with an empty email fails.
 func decideOrgRoleMemberAcceptance(optIn, email string) orgRoleMemberAcceptanceDecision {
 	if strings.TrimSpace(optIn) != "1" {
 		return orgRoleMemberAcceptanceSkip

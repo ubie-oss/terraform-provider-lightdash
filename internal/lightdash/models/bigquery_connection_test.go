@@ -16,13 +16,13 @@ package models
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
 
-//nolint:gosec // test fixture, not a credential
 const testServiceAccountKey = `{
-  "type": "service_account",
+  "type":"service_account",
   "project_id": "my-gcp-project",
   "private_key_id": "key-id-1",
   "client_email": "lightdash@my-gcp-project.iam.gserviceaccount.com",
@@ -43,9 +43,8 @@ func TestParseServiceAccountKey_accepts(t *testing.T) {
 }
 
 func TestParseServiceAccountKey_acceptsUnknownFieldsAndKeepsThemRaw(t *testing.T) {
-	//nolint:gosec // test fixture, not a credential
 	raw := `{
-  "type": "service_account",
+  "type":"service_account",
   "private_key_id": "key-id-1",
   "client_email": "a@b",
   "private_key": "placeholder",
@@ -97,7 +96,7 @@ func TestParseServiceAccountKey_errorDoesNotEchoKeyValues(t *testing.T) {
 	}
 }
 
-func TestBigqueryConnection_WithSettings_keepsUnmanagedFields(t *testing.T) {
+func TestBigqueryConnection_WithOverrides_keepsUnmanagedFields(t *testing.T) {
 	var remote BigqueryConnection
 	if err := json.Unmarshal([]byte(`{
 		"type":"bigquery","authenticationType":"private_key","project":"old-project","dataset":"old_dataset",
@@ -107,7 +106,7 @@ func TestBigqueryConnection_WithSettings_keepsUnmanagedFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := remote.WithSettings(BigqueryConnectionSettings{
+	got := remote.WithOverrides(BigqueryConnectionOverrides{
 		Project:                "new-project",
 		Dataset:                ptr("new_dataset"),
 		RequireUserCredentials: ptr(true),
@@ -135,9 +134,9 @@ func TestBigqueryConnection_WithSettings_keepsUnmanagedFields(t *testing.T) {
 	}
 }
 
-func TestBigqueryConnection_WithSettings_clearsKeyfile(t *testing.T) {
+func TestBigqueryConnection_WithOverrides_clearsKeyfile(t *testing.T) {
 	remote := BigqueryConnection{KeyfileContents: PlaceholderServiceAccountKeyFields()}
-	got := remote.WithSettings(BigqueryConnectionSettings{Project: "p", Dataset: ptr("d")})
+	got := remote.WithOverrides(BigqueryConnectionOverrides{Project: "p", Dataset: ptr("d")})
 	if got.KeyfileContents != nil {
 		t.Fatalf("KeyfileContents = %v, want nil; the key must be set explicitly", got.KeyfileContents)
 	}
@@ -152,7 +151,7 @@ func TestBigqueryConnection_roundTripKeepsPerRoleAndAgentLimits(t *testing.T) {
 	}
 
 	for name, connection := range map[string]BigqueryConnection{
-		"save":     remote.WithSettings(BigqueryConnectionSettings{Project: "p", Dataset: ptr("d")}),
+		"save":     remote.WithOverrides(BigqueryConnectionOverrides{Project: "p", Dataset: ptr("d")}),
 		"baseline": remote.Baseline(),
 	} {
 		body, err := json.Marshal(connection)
@@ -191,8 +190,8 @@ func TestBigqueryConnection_Baseline_JSON(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, ok := decoded["keyfileContents"]; ok {
-		t.Fatalf("baseline must omit keyfileContents, got %s", body)
+	if key, ok := decoded["keyfileContents"].(map[string]any); !ok || key["private_key_id"] != "placeholder" {
+		t.Fatalf("baseline must replace the key with the placeholder, got %s", body)
 	}
 	if decoded["timeoutSeconds"] != float64(120) || decoded["priority"] != "interactive" || decoded["maximumBytesBilled"] != float64(5000) {
 		t.Fatalf("baseline must keep the cost limits, got %s", body)
@@ -249,7 +248,7 @@ func TestBigqueryConnection_keepsJSONKeysTheStructDoesNotName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body, err := json.Marshal(connection.WithSettings(BigqueryConnectionSettings{Project: "my-project", Dataset: ptr("analytics")}))
+	body, err := json.Marshal(connection.WithOverrides(BigqueryConnectionOverrides{Project: "my-project", Dataset: ptr("analytics")}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +313,7 @@ func TestPlaceholderServiceAccountKeyFields_returnsCopy(t *testing.T) {
 
 func ptr[T any](v T) *T { return &v }
 
-func TestBigqueryConnectionMatchesSettings(t *testing.T) {
+func TestBigqueryConnectionMatchesOverrides(t *testing.T) {
 	location := "US"
 	timeout := int64(120)
 	connection := BigqueryConnection{
@@ -329,40 +328,72 @@ func TestBigqueryConnectionMatchesSettings(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		settings BigqueryConnectionSettings
+		settings BigqueryConnectionOverrides
 		want     bool
 	}{
 		{
 			name:     "managed fields match, nil optionals are not checked",
-			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: ptr("analytics"), AllowUserCredentials: ptr(true)},
+			settings: BigqueryConnectionOverrides{Project: "my-gcp", Dataset: ptr("analytics"), AllowUserCredentials: ptr(true)},
 			want:     true,
 		},
 		{
 			name:     "dataset differs",
-			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: ptr("other"), AllowUserCredentials: ptr(true)},
+			settings: BigqueryConnectionOverrides{Project: "my-gcp", Dataset: ptr("other"), AllowUserCredentials: ptr(true)},
 			want:     false,
 		},
 		{
 			name:     "toggle differs",
-			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: ptr("analytics"), AllowUserCredentials: ptr(false)},
+			settings: BigqueryConnectionOverrides{Project: "my-gcp", Dataset: ptr("analytics"), AllowUserCredentials: ptr(false)},
 			want:     false,
 		},
 		{
 			name:     "set location differs",
-			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: ptr("analytics"), AllowUserCredentials: ptr(true), Location: ptr("EU")},
+			settings: BigqueryConnectionOverrides{Project: "my-gcp", Dataset: ptr("analytics"), AllowUserCredentials: ptr(true), Location: ptr("EU")},
 			want:     false,
 		},
 		{
 			name:     "set timeout differs",
-			settings: BigqueryConnectionSettings{Project: "my-gcp", Dataset: ptr("analytics"), AllowUserCredentials: ptr(true), TimeoutSeconds: ptr(int64(60))},
+			settings: BigqueryConnectionOverrides{Project: "my-gcp", Dataset: ptr("analytics"), AllowUserCredentials: ptr(true), TimeoutSeconds: ptr(int64(60))},
 			want:     false,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := connection.MatchesSettings(tt.settings); got != tt.want {
-				t.Fatalf("MatchesSettings() = %v, want %v", got, tt.want)
+			if got := connection.MatchesOverrides(tt.settings); got != tt.want {
+				t.Fatalf("MatchesOverrides() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestServiceAccountKeyFields_areHiddenWhenFormattedButSentAsJSON(t *testing.T) {
+	const secret = "placeholder-not-a-real-key"
+	key, err := ParseServiceAccountKey(testServiceAccountKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection := BigqueryConnection{Project: "my-gcp", KeyfileContents: key.Fields}
+
+	for name, value := range map[string]any{
+		"fields":             key.Fields,
+		"key":                *key,
+		"key pointer":        key,
+		"connection":         connection,
+		"connection pointer": &connection,
+	} {
+		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%d"} {
+			got := fmt.Sprintf(verb, value)
+			if !strings.Contains(got, "[REDACTED]") {
+				t.Errorf("%s with %s must show that the key is redacted: %s", name, verb, got)
+			}
+		}
+	}
+
+	body, err := json.Marshal(connection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), secret) {
+		t.Fatal("the request body must still hold the key")
 	}
 }

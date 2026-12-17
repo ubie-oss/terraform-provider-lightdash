@@ -150,22 +150,18 @@ func (v ValidateOrganizationMemberRole) ValidateString(ctx context.Context, req 
 	}
 }
 
-// ValidateStringOneOf validates that a string attribute is one of the allowed values.
 type ValidateStringOneOf struct {
 	Values []string
 }
 
-// Description returns a plain text description of the validator's behavior.
 func (v ValidateStringOneOf) Description(ctx context.Context) string {
 	return fmt.Sprintf("must be one of: %s", strings.Join(v.Values, ", "))
 }
 
-// MarkdownDescription returns a markdown formatted description of the validator's behavior.
 func (v ValidateStringOneOf) MarkdownDescription(ctx context.Context) string {
 	return v.Description(ctx)
 }
 
-// ValidateString performs the validation. Null and unknown values are skipped.
 func (v ValidateStringOneOf) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
 	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
 		return

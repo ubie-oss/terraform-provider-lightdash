@@ -42,7 +42,6 @@ func TestAccProjectBigqueryConnectionResource_rejectsDummyKey(t *testing.T) {
 		t.Fatalf("Failed to get data config: %v", err)
 	}
 
-	// The data source fails when the project has no connection, so an error here means Lightdash saved nothing.
 	noConnection := regexp.MustCompile(`has\s+no\s+warehouse\s+connection`)
 
 	resource.Test(t, resource.TestCase{

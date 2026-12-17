@@ -33,11 +33,8 @@ type Client struct {
 	Semaphore  chan struct{}
 }
 
-// WarehouseOperationTimeout bounds requests that make Lightdash run warehouse queries. It is a guess,
-// not a measured limit, so it is well above the default request timeout.
 const WarehouseOperationTimeout = 120 * time.Second
 
-// WithTimeout returns a copy of the client whose requests use timeout.
 func (c *Client) WithTimeout(timeout time.Duration) *Client {
 	copied := *c
 	httpClient := *c.HTTPClient

@@ -91,7 +91,6 @@ var contractFake = sync.OnceValue(func() *fakeLightdash {
 	return f
 })
 
-// contractProviderBlock configures the provider to talk to a fake server.
 func contractProviderBlock(url string) string {
 	return fmt.Sprintf(`
 provider "lightdash" {

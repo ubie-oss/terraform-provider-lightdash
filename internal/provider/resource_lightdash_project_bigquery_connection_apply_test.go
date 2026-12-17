@@ -29,9 +29,6 @@ import (
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/services"
 )
 
-// These tests call Create, Update, and Delete directly, with plans that Terraform config alone cannot produce on demand.
-
-// handlerTransport serves requests from a handler in memory, so a test needs no local port.
 type handlerTransport struct{ handler http.Handler }
 
 func (h handlerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -40,7 +37,6 @@ func (h handlerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return recorder.Result(), nil
 }
 
-// newBigqueryApplyResource returns a resource configured with its own client, as one Terraform run would have.
 func newBigqueryApplyResource(t *testing.T, f *bigqueryFake) *bigqueryConnectionResource {
 	t.Helper()
 	host := "https://lightdash.test"

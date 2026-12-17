@@ -44,7 +44,6 @@ type verifyProjectWarehouseConnectionV1Response struct {
 	Status  string                           `json:"status"`
 }
 
-// The request body is never logged because it can contain the key.
 func VerifyProjectWarehouseConnectionV1(c *api.Client, projectUUID string, connection models.BigqueryConnection) error {
 	body, err := json.Marshal(warehouseConnectionRequestV1{WarehouseConnection: connection})
 	if err != nil {
