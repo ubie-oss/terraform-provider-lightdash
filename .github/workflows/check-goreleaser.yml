@@ -42,7 +42,10 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache: true
+          # This job only runs `goreleaser check` and does not build.
+          # Leave the shared Go cache off so a pull_request run cannot
+          # feed cached state into a step treated as a publish sink.
+          cache: false
       - name: Run GoReleaser Check
         uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
         with:
