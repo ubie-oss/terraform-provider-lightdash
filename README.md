@@ -16,7 +16,7 @@ terraform {
   required_providers {
     lightdash = {
       source  = "ubie-oss/lightdash"
-      version = "0.18.0"
+      version = "0.18.1"
     }
   }
 }

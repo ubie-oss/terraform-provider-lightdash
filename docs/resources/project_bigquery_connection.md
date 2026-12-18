@@ -4,7 +4,7 @@ page_title: "lightdash_project_bigquery_connection Resource - lightdash"
 subcategory: ""
 description: |-
   Manages the BigQuery warehouse connection of a Lightdash project. It sets the Google Cloud project, dataset, location, user credential settings, query timeout, query priority, and maximum bytes billed. Other connection fields that the provider does not manage are kept as they are in Lightdash.
-  The service account key is a write-only argument named service_account_key_wo. Terraform never stores the key in state or in plans. Pass it from a secret store, for example with the Google provider's google_secret_manager_secret_version ephemeral resource. This requires Terraform 1.11 or later. The provider records the key's private_key_id in service_account_key_id. It sends the key to Lightdash only when that ID changes. Google Cloud gives each key a new ID, so a new key is always sent. Replacing the key material while keeping the same ID is not detected. Changes to the other settings do not resend the key, so the saved key stays in place.
+  The service account key is a write-only argument named service_account_key. Terraform never stores the key in state or in plans. Pass it from a secret store, for example with the Google provider's google_secret_manager_secret_version ephemeral resource. This requires Terraform 1.11 or later. The provider records the key's private_key_id in service_account_key_id. It sends the key to Lightdash only when that ID changes. Google Cloud gives each key a new ID, so a new key is always sent. Replacing the key material while keeping the same ID is not detected. Changes to the other settings do not resend the key, so the saved key stays in place.
   Lightdash does not return the saved key. If the key is rotated in the Lightdash UI, the provider cannot detect it. Change the key in Terraform to resend it.
   A project created without a warehouse connection, such as one created by lightdash_project, has no connection until this resource creates it. When the resource is in state but Lightdash has no connection, the next plan shows the key as changed, and apply creates the connection with the key. The resource is not removed from state, so deletion_protection is kept.
   Creating the resource fails when the project already has a connection, so the provider never overwrites settings that were set outside Terraform. Import the existing connection instead. Importing fails when the project has no connection.
@@ -23,7 +23,7 @@ description: |-
 
 Manages the BigQuery warehouse connection of a Lightdash project. It sets the Google Cloud project, dataset, location, user credential settings, query timeout, query priority, and maximum bytes billed. Other connection fields that the provider does not manage are kept as they are in Lightdash.
 
-The service account key is a write-only argument named `service_account_key_wo`. Terraform never stores the key in state or in plans. Pass it from a secret store, for example with the Google provider's `google_secret_manager_secret_version` ephemeral resource. This requires Terraform 1.11 or later. The provider records the key's `private_key_id` in `service_account_key_id`. It sends the key to Lightdash only when that ID changes. Google Cloud gives each key a new ID, so a new key is always sent. Replacing the key material while keeping the same ID is not detected. Changes to the other settings do not resend the key, so the saved key stays in place.
+The service account key is a write-only argument named `service_account_key`. Terraform never stores the key in state or in plans. Pass it from a secret store, for example with the Google provider's `google_secret_manager_secret_version` ephemeral resource. This requires Terraform 1.11 or later. The provider records the key's `private_key_id` in `service_account_key_id`. It sends the key to Lightdash only when that ID changes. Google Cloud gives each key a new ID, so a new key is always sent. Replacing the key material while keeping the same ID is not detected. Changes to the other settings do not resend the key, so the saved key stays in place.
 
 Lightdash does not return the saved key. If the key is rotated in the Lightdash UI, the provider cannot detect it. Change the key in Terraform to resend it.
 
@@ -70,7 +70,7 @@ resource "lightdash_project_bigquery_connection" "example" {
   require_user_credentials = false
   allow_user_credentials   = false
 
-  service_account_key_wo = ephemeral.google_secret_manager_secret_version.bigquery_key.secret_data
+  service_account_key = ephemeral.google_secret_manager_secret_version.bigquery_key.secret_data
 
   timeout_seconds      = 300
   priority             = "interactive"
@@ -90,7 +90,7 @@ resource "lightdash_project_bigquery_connection" "example" {
 - `deletion_protection` (Boolean) When set to `true`, Terraform refuses to remove the connection from state. Imported connections default to `true`. Destroy never deletes the connection in Lightdash.
 - `gcp_project` (String) The Google Cloud project ID that BigQuery queries run in.
 - `project_uuid` (String) The UUID of the Lightdash project that owns the connection. Changing it replaces the resource.
-- `service_account_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The Google service account key JSON. It is write-only: Terraform never stores it in state or plans. Pass it from a secret store, for example `google_secret_manager_secret_version` ephemeral resource. Requires Terraform 1.11 or later.
+- `service_account_key` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The Google service account key JSON. It is write-only: Terraform never stores it in state or plans. Pass it from a secret store, for example `google_secret_manager_secret_version` ephemeral resource. Requires Terraform 1.11 or later.
 
 ### Optional
 

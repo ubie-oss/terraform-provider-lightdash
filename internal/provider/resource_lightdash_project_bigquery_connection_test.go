@@ -22,7 +22,9 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/models"
 )
 
@@ -68,6 +70,52 @@ func TestProjectBigqueryConnectionSchema_keyIsWriteOnlyAndSensitive(t *testing.T
 	}
 	if !stringAttribute.WriteOnly || !stringAttribute.Sensitive {
 		t.Fatal("service account key must be write-only and sensitive")
+	}
+}
+
+func TestUpgradeBigqueryConnectionStateV0DropsRetiredKey(t *testing.T) {
+	schemaResp := bigqueryTestSchema(t)
+	if schemaResp.Schema.Version != 1 {
+		t.Fatalf("schema version = %d", schemaResp.Schema.Version)
+	}
+	if _, ok := (&bigqueryConnectionResource{}).UpgradeState(context.Background())[0]; !ok {
+		t.Fatal("missing version 0 state upgrade")
+	}
+
+	prior := []byte(`{
+		"id": "11111111-1111-1111-1111-111111111111",
+		"project_uuid": "11111111-1111-1111-1111-111111111111",
+		"gcp_project": "my-gcp",
+		"dataset": "analytics",
+		"location": "US",
+		"require_user_credentials": false,
+		"allow_user_credentials": false,
+		"service_account_key_wo": null,
+		"service_account_key_id": "fake-key-id",
+		"client_email": "lightdash@my-gcp.iam.gserviceaccount.com",
+		"timeout_seconds": 300,
+		"priority": "batch",
+		"maximum_bytes_billed": 1000000000,
+		"deletion_protection": true
+	}`)
+
+	resp := resource.UpgradeStateResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
+	upgradeBigqueryConnectionStateV0(context.Background(), resource.UpgradeStateRequest{
+		RawState: &tfprotov6.RawState{JSON: prior},
+	}, &resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatal(resp.Diagnostics)
+	}
+
+	var model bigqueryConnectionResourceModel
+	if diags := resp.State.Get(context.Background(), &model); diags.HasError() {
+		t.Fatal(diags)
+	}
+	if model.ServiceAccountKeyID.ValueString() != "fake-key-id" || model.GCPProject.ValueString() != "my-gcp" || !model.DeletionProtection.ValueBool() {
+		t.Fatalf("upgraded model = %+v", model)
+	}
+	if !model.ServiceAccountKey.IsNull() {
+		t.Fatal("upgraded state must not store the service account key")
 	}
 }
 

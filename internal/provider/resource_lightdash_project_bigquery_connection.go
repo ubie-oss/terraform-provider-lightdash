@@ -31,18 +31,21 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/api"
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/models"
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/services"
 )
 
-const bigqueryServiceAccountKeyAttr = "service_account_key_wo"
+const bigqueryServiceAccountKeyAttr = "service_account_key"
 
 var (
-	_ resource.Resource                = &bigqueryConnectionResource{}
-	_ resource.ResourceWithConfigure   = &bigqueryConnectionResource{}
-	_ resource.ResourceWithImportState = &bigqueryConnectionResource{}
-	_ resource.ResourceWithModifyPlan  = &bigqueryConnectionResource{}
+	_ resource.Resource                 = &bigqueryConnectionResource{}
+	_ resource.ResourceWithConfigure    = &bigqueryConnectionResource{}
+	_ resource.ResourceWithImportState  = &bigqueryConnectionResource{}
+	_ resource.ResourceWithModifyPlan   = &bigqueryConnectionResource{}
+	_ resource.ResourceWithUpgradeState = &bigqueryConnectionResource{}
 )
 
 func NewProjectBigqueryConnectionResource() resource.Resource {
@@ -68,7 +71,7 @@ type bigqueryConnectionResourceModel struct {
 	bigqueryConnectionSettingsModel
 	ID                  types.String `tfsdk:"id"`
 	ProjectUUID         types.String `tfsdk:"project_uuid"`
-	ServiceAccountKeyWO types.String `tfsdk:"service_account_key_wo"`
+	ServiceAccountKey   types.String `tfsdk:"service_account_key"`
 	ServiceAccountKeyID types.String `tfsdk:"service_account_key_id"`
 	ClientEmail         types.String `tfsdk:"client_email"`
 	DeletionProtection  types.Bool   `tfsdk:"deletion_protection"`
@@ -89,6 +92,7 @@ func (r *bigqueryConnectionResource) Schema(ctx context.Context, req resource.Sc
 	}
 
 	resp.Schema = schema.Schema{
+		Version:             1,
 		MarkdownDescription: markdownDescription,
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -194,6 +198,36 @@ func (r *bigqueryConnectionResource) Schema(ctx context.Context, req resource.Sc
 			},
 		},
 	}
+}
+
+func (r *bigqueryConnectionResource) UpgradeState(context.Context) map[int64]resource.StateUpgrader {
+	return map[int64]resource.StateUpgrader{
+		0: {StateUpgrader: upgradeBigqueryConnectionStateV0},
+	}
+}
+
+// IgnoreUndefinedAttributes drops service_account_key_wo. Version 0 state may contain it as null.
+func upgradeBigqueryConnectionStateV0(ctx context.Context, req resource.UpgradeStateRequest, resp *resource.UpgradeStateResponse) {
+	if req.RawState == nil || len(req.RawState.JSON) == 0 {
+		resp.Diagnostics.AddError(
+			"Unable to upgrade BigQuery connection state",
+			"The saved state has no JSON data.",
+		)
+		return
+	}
+
+	value, err := req.RawState.UnmarshalWithOpts(
+		resp.State.Schema.Type().TerraformType(ctx),
+		tfprotov6.UnmarshalOpts{ValueFromJSONOpts: tftypes.ValueFromJSONOpts{IgnoreUndefinedAttributes: true}},
+	)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to upgrade BigQuery connection state",
+			fmt.Sprintf("The saved state does not match the current schema: %s", err.Error()),
+		)
+		return
+	}
+	resp.State.Raw = value
 }
 
 func (r *bigqueryConnectionResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
