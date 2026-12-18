@@ -5,7 +5,7 @@ resource "lightdash_project_bigquery_connection" "test" {
   dataset                  = "tf_acc_dummy"
   require_user_credentials = false
   allow_user_credentials   = false
-  service_account_key_wo = jsonencode({
+  service_account_key = jsonencode({
     type           = "service_account"
     client_email   = "tf-acc-dummy@tf-acc-dummy-project.iam.gserviceaccount.com"
     private_key_id = "tf-acc-dummy-key-id"

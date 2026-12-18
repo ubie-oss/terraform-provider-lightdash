@@ -16,7 +16,7 @@ resource "lightdash_project_bigquery_connection" "example" {
   require_user_credentials = false
   allow_user_credentials   = false
 
-  service_account_key_wo = ephemeral.google_secret_manager_secret_version.bigquery_key.secret_data
+  service_account_key = ephemeral.google_secret_manager_secret_version.bigquery_key.secret_data
 
   timeout_seconds      = 300
   priority             = "interactive"
