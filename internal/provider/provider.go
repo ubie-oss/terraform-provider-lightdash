@@ -143,6 +143,7 @@ func (p *lightdashProvider) Resources(ctx context.Context) []func() resource.Res
 		NewProjectResource,
 		NewProjectBigqueryConnectionResource,
 		NewUserAttributeResource,
+		NewServiceAccountResource,
 	}
 }
 
