@@ -102,7 +102,7 @@ func (r *serviceAccountResource) Schema(ctx context.Context, req resource.Schema
 			},
 		}
 	}
-	tokenAttribute := computedString("The service account token, `ldsvc_...`. Lightdash returns it only when it creates the account, so it is empty after an import.")
+	tokenAttribute := computedString("The service account token (`ldsvc_...`). Returned only on creation and not refreshed on read; remains `null` after import until the resource is replaced.")
 	tokenAttribute.Sensitive = true
 
 	resp.Schema = schema.Schema{
@@ -110,19 +110,19 @@ func (r *serviceAccountResource) Schema(ctx context.Context, req resource.Schema
 		Description:         "Manages a Lightdash service account",
 		Attributes: map[string]schema.Attribute{
 			"id":                computedString("The resource identifier. It is computed as `organizations/<organization_uuid>/service_accounts/<uuid>`."),
-			"organization_uuid": computedString("The UUID of the organization of the API token."),
+			"organization_uuid": computedString("The UUID of the Lightdash organization associated with the configured API token."),
 			"uuid":              computedString("The UUID of the service account."),
-			"user_uuid":         computedString("The UUID of the user that Lightdash creates for the service account. Content and audit logs name this user."),
+			"user_uuid":         computedString("The UUID of the Lightdash user created for the service account. Content and audit logs reference this user."),
 			"token":             tokenAttribute,
 			"description": schema.StringAttribute{
-				MarkdownDescription: "The name of the service account. Lightdash shows it as the name of the account's user. Changing it updates the account in place.",
+				MarkdownDescription: "The display name of the service account, shown as the name of its Lightdash user. Updates in place.",
 				Required:            true,
 				Validators: []validator.String{
 					ValidateNonEmptyString{},
 				},
 			},
 			"expires_at": schema.StringAttribute{
-				MarkdownDescription: "When the token expires, as an RFC 3339 timestamp such as `2027-01-01T00:00:00Z`. Omit it for a token that never expires. Changing it to another time replaces the service account and its token.",
+				MarkdownDescription: "Token expiration time as an RFC 3339 timestamp (for example, `2027-01-01T00:00:00Z`). Omit for a token that never expires. Adding, removing, or changing this value to a different instant replaces the service account and its token.",
 				Optional:            true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplaceIf(
@@ -133,16 +133,16 @@ func (r *serviceAccountResource) Schema(ctx context.Context, req resource.Schema
 				},
 			},
 			"scopes": schema.SetAttribute{
-				MarkdownDescription: fmt.Sprintf("The organization scopes of the service account: %s. Set exactly one of `scopes` or `role_uuid`. Use `[\"system:member\"]` with `project_access` for access to some projects only. `scim:manage` is not supported.", "`"+strings.Join(models.ServiceAccountScopes, "`, `")+"`"),
+				MarkdownDescription: fmt.Sprintf("Organization scopes for the service account. Valid values: %s. Set exactly one of `scopes` or `role_uuid`. `system:member` cannot be combined with other scopes and requires `project_access`. `scim:manage` is not supported.", "`"+strings.Join(models.ServiceAccountScopes, "`, `")+"`"),
 				ElementType:         types.StringType,
 				Optional:            true,
 			},
 			"role_uuid": schema.StringAttribute{
-				MarkdownDescription: "The UUID of a custom organization role for the service account. Set exactly one of `scopes` or `role_uuid`.",
+				MarkdownDescription: "The UUID of a custom organization role for the service account. Set exactly one of `scopes` or `role_uuid`. Cannot be used with `project_access`.",
 				Optional:            true,
 			},
 			"project_access": schema.SetNestedAttribute{
-				MarkdownDescription: "The projects the service account can access, which requires `scopes = [\"system:member\"]`. It replaces all project grants on update.",
+				MarkdownDescription: "Project-level access grants for the service account. Required (with at least one entry) when `scopes = [\"system:member\"]`, and cannot be set otherwise. Each `project_uuid` must be unique. Updates replace all project grants.",
 				Optional:            true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
@@ -151,7 +151,7 @@ func (r *serviceAccountResource) Schema(ctx context.Context, req resource.Schema
 							Required:            true,
 						},
 						"role": schema.StringAttribute{
-							MarkdownDescription: "The project role: `viewer`, `interactive_viewer`, `editor`, `developer` or `admin`. Set exactly one of `role` or `role_uuid`.",
+							MarkdownDescription: "The system project role: `viewer`, `interactive_viewer`, `editor`, `developer`, or `admin`. Set exactly one of `role` or `role_uuid`.",
 							Optional:            true,
 							Validators: []validator.String{
 								ValidateProjectMemberRole{},
@@ -165,7 +165,7 @@ func (r *serviceAccountResource) Schema(ctx context.Context, req resource.Schema
 				},
 			},
 			"deletion_protection": schema.BoolAttribute{
-				MarkdownDescription: "When set to `true`, prevents Terraform from destroying or replacing the service account.",
+				MarkdownDescription: "When set to `true`, prevents Terraform from destroying or replacing the service account. Set to `false` and apply before destroying or replacing. Defaults to `true` on import.",
 				Required:            true,
 			},
 		},

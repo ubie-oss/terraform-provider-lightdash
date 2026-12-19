@@ -3,27 +3,27 @@
 page_title: "lightdash_service_account Resource - lightdash"
 subcategory: ""
 description: |-
-  Manages a Lightdash service account, a non-human principal whose ldsvc_... token authenticates to the Lightdash API. Service accounts need a licensed Lightdash instance, and the provider's API token must be able to manage the organization.
-  Set scopes or role_uuid for organization-wide access. For access to some projects only, set scopes = ["system:member"] and list the projects in project_access.
-  Changes to description, scopes, role_uuid and project_access update the account in place and keep its token. Lightdash sets expires_at only when it creates a token, so changing expires_at replaces the account and its token. To rotate the token, replace the resource, for example with terraform apply -replace. A replacement destroys the old account, so it needs deletion_protection = false. Add create_before_destroy to keep the old token working until the new one exists.
-  Terraform stores token in the state, like client_secret of lightdash_oauth_application. To hand it to a secret store, pass it to a write-only argument such as secret_data_wo of google_secret_manager_secret_version, and bump that resource's version when the token is replaced.
-  Import cannot recover the token, because Lightdash returns it only on creation. After an import, token stays empty until the resource is replaced. Imported resources default to deletion_protection = true.
-  Lightdash has no idempotency key for creating a service account, and the provider never retries the request. If a create times out, check the service accounts in Lightdash before you apply again, then import or revoke any account it created.
+  Manages a Lightdash service account, a non-human principal whose ldsvc_... token authenticates to the Lightdash API. Service accounts require a licensed Lightdash instance and a provider API token with permission to manage the organization.
+  Set exactly one of scopes or role_uuid. Use organization scopes or a custom organization role (role_uuid) for organization-wide access. For access to specific projects only, set scopes = ["system:member"] (cannot be combined with other scopes) and specify at least one entry in project_access.
+  Changes to description, scopes, role_uuid, and project_access update the account in place and keep its token. Lightdash sets expires_at only on creation, so adding, removing, or changing expires_at to a different instant replaces the account and its token. To rotate the token, replace the resource (for example, with terraform apply -replace). Because replacement destroys the old account, deletion_protection must be false in state beforehand (apply deletion_protection = false first if it is currently true). Use lifecycle { create_before_destroy = true } to keep the old token working until the new one is created.
+  Terraform stores token in state as a sensitive attribute, similar to client_secret on lightdash_oauth_application. To write it to a secret store, pass it to a write-only argument such as secret_data_wo on google_secret_manager_secret_version and increment its version argument when the token is replaced.
+  Import cannot recover token, because Lightdash returns it only on creation. After import, token remains null until the resource is replaced. Imported resources default to deletion_protection = true.
+  Lightdash does not support an idempotency key for service account creation, and the provider does not retry create requests. If a create times out, check the service accounts in Lightdash before re-applying, and import or revoke any account that was created.
 ---
 
 # lightdash_service_account (Resource)
 
-Manages a Lightdash service account, a non-human principal whose `ldsvc_...` token authenticates to the Lightdash API. Service accounts need a licensed Lightdash instance, and the provider's API token must be able to manage the organization.
+Manages a Lightdash service account, a non-human principal whose `ldsvc_...` token authenticates to the Lightdash API. Service accounts require a licensed Lightdash instance and a provider API token with permission to manage the organization.
 
-Set `scopes` or `role_uuid` for organization-wide access. For access to some projects only, set `scopes = ["system:member"]` and list the projects in `project_access`.
+Set exactly one of `scopes` or `role_uuid`. Use organization scopes or a custom organization role (`role_uuid`) for organization-wide access. For access to specific projects only, set `scopes = ["system:member"]` (cannot be combined with other scopes) and specify at least one entry in `project_access`.
 
-Changes to `description`, `scopes`, `role_uuid` and `project_access` update the account in place and keep its token. Lightdash sets `expires_at` only when it creates a token, so changing `expires_at` replaces the account and its token. To rotate the token, replace the resource, for example with `terraform apply -replace`. A replacement destroys the old account, so it needs `deletion_protection = false`. Add `create_before_destroy` to keep the old token working until the new one exists.
+Changes to `description`, `scopes`, `role_uuid`, and `project_access` update the account in place and keep its token. Lightdash sets `expires_at` only on creation, so adding, removing, or changing `expires_at` to a different instant replaces the account and its token. To rotate the token, replace the resource (for example, with `terraform apply -replace`). Because replacement destroys the old account, `deletion_protection` must be `false` in state beforehand (apply `deletion_protection = false` first if it is currently `true`). Use `lifecycle { create_before_destroy = true }` to keep the old token working until the new one is created.
 
-Terraform stores `token` in the state, like `client_secret` of `lightdash_oauth_application`. To hand it to a secret store, pass it to a write-only argument such as `secret_data_wo` of `google_secret_manager_secret_version`, and bump that resource's version when the token is replaced.
+Terraform stores `token` in state as a sensitive attribute, similar to `client_secret` on `lightdash_oauth_application`. To write it to a secret store, pass it to a write-only argument such as `secret_data_wo` on `google_secret_manager_secret_version` and increment its version argument when the token is replaced.
 
-Import cannot recover the token, because Lightdash returns it only on creation. After an import, `token` stays empty until the resource is replaced. Imported resources default to `deletion_protection = true`.
+Import cannot recover `token`, because Lightdash returns it only on creation. After import, `token` remains `null` until the resource is replaced. Imported resources default to `deletion_protection = true`.
 
-Lightdash has no idempotency key for creating a service account, and the provider never retries the request. If a create times out, check the service accounts in Lightdash before you apply again, then import or revoke any account it created.
+Lightdash does not support an idempotency key for service account creation, and the provider does not retry create requests. If a create times out, check the service accounts in Lightdash before re-applying, and import or revoke any account that was created.
 
 ## Example Usage
 
@@ -65,22 +65,22 @@ resource "google_secret_manager_secret_version" "reporting_bot_token" {
 
 ### Required
 
-- `deletion_protection` (Boolean) When set to `true`, prevents Terraform from destroying or replacing the service account.
-- `description` (String) The name of the service account. Lightdash shows it as the name of the account's user. Changing it updates the account in place.
+- `deletion_protection` (Boolean) When set to `true`, prevents Terraform from destroying or replacing the service account. Set to `false` and apply before destroying or replacing. Defaults to `true` on import.
+- `description` (String) The display name of the service account, shown as the name of its Lightdash user. Updates in place.
 
 ### Optional
 
-- `expires_at` (String) When the token expires, as an RFC 3339 timestamp such as `2027-01-01T00:00:00Z`. Omit it for a token that never expires. Changing it to another time replaces the service account and its token.
-- `project_access` (Attributes Set) The projects the service account can access, which requires `scopes = ["system:member"]`. It replaces all project grants on update. (see [below for nested schema](#nestedatt--project_access))
-- `role_uuid` (String) The UUID of a custom organization role for the service account. Set exactly one of `scopes` or `role_uuid`.
-- `scopes` (Set of String) The organization scopes of the service account: `system:admin`, `system:developer`, `system:editor`, `system:interactive_viewer`, `system:viewer`, `system:member`, `org:admin`, `org:edit`, `org:read`. Set exactly one of `scopes` or `role_uuid`. Use `["system:member"]` with `project_access` for access to some projects only. `scim:manage` is not supported.
+- `expires_at` (String) Token expiration time as an RFC 3339 timestamp (for example, `2027-01-01T00:00:00Z`). Omit for a token that never expires. Adding, removing, or changing this value to a different instant replaces the service account and its token.
+- `project_access` (Attributes Set) Project-level access grants for the service account. Required (with at least one entry) when `scopes = ["system:member"]`, and cannot be set otherwise. Each `project_uuid` must be unique. Updates replace all project grants. (see [below for nested schema](#nestedatt--project_access))
+- `role_uuid` (String) The UUID of a custom organization role for the service account. Set exactly one of `scopes` or `role_uuid`. Cannot be used with `project_access`.
+- `scopes` (Set of String) Organization scopes for the service account. Valid values: `system:admin`, `system:developer`, `system:editor`, `system:interactive_viewer`, `system:viewer`, `system:member`, `org:admin`, `org:edit`, `org:read`. Set exactly one of `scopes` or `role_uuid`. `system:member` cannot be combined with other scopes and requires `project_access`. `scim:manage` is not supported.
 
 ### Read-Only
 
 - `id` (String) The resource identifier. It is computed as `organizations/<organization_uuid>/service_accounts/<uuid>`.
-- `organization_uuid` (String) The UUID of the organization of the API token.
-- `token` (String, Sensitive) The service account token, `ldsvc_...`. Lightdash returns it only when it creates the account, so it is empty after an import.
-- `user_uuid` (String) The UUID of the user that Lightdash creates for the service account. Content and audit logs name this user.
+- `organization_uuid` (String) The UUID of the Lightdash organization associated with the configured API token.
+- `token` (String, Sensitive) The service account token (`ldsvc_...`). Returned only on creation and not refreshed on read; remains `null` after import until the resource is replaced.
+- `user_uuid` (String) The UUID of the Lightdash user created for the service account. Content and audit logs reference this user.
 - `uuid` (String) The UUID of the service account.
 
 <a id="nestedatt--project_access"></a>
@@ -92,7 +92,7 @@ Required:
 
 Optional:
 
-- `role` (String) The project role: `viewer`, `interactive_viewer`, `editor`, `developer` or `admin`. Set exactly one of `role` or `role_uuid`.
+- `role` (String) The system project role: `viewer`, `interactive_viewer`, `editor`, `developer`, or `admin`. Set exactly one of `role` or `role_uuid`.
 - `role_uuid` (String) The UUID of a custom project role. Set exactly one of `role` or `role_uuid`.
 
 ## Import
