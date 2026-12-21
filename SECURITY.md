@@ -18,7 +18,7 @@ The SBOM workflow runs:
 
 It triggers on:
 
-1. Pull requests that change Go-related files (`**/*.go`, `**/go.mod`, `**/go.sum`) or the SBOM workflow itself
+1. Every pull request, so the required `govulncheck` and `Generate and scan SBOM` checks always report
 2. Pushes to `main` (including merges)
 3. A weekly schedule (Monday 03:17 UTC)
 
