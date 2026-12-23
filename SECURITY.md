@@ -18,13 +18,17 @@ The SBOM workflow runs:
 
 It triggers on:
 
-1. Pull requests that change Go-related files (`**/*.go`, `**/go.mod`, `**/go.sum`) or the SBOM workflow itself
+1. Every pull request, so the required `govulncheck` and `Generate and scan SBOM` checks always report
 2. Pushes to `main` (including merges)
 3. A weekly schedule (Monday 03:17 UTC)
 
 Locally, run the same SBOM gate with `make sbom` or `mise run sbom`. The Trivy version is resolved from [`mise.lock`](mise.lock) (fuzzy `latest` in `mise.toml`); bump with `mise lock --bump` then reinstall—do not hardcode the version in GitHub Actions.
 
-Tagged releases regenerate and scan the same SBOM before GoReleaser runs, then attach `provider.cdx.json` to the GitHub Release.
+Tagged releases regenerate and scan the same SBOM before GoReleaser runs, then attach `provider.cdx.json` and `provenance.intoto.jsonl` to the GitHub Release.
+
+## CI static analysis
+
+The CodeQL workflow runs [GitHub CodeQL](https://codeql.github.com/) against the Go module on pull requests, pushes to `main`, and a weekly schedule (Monday 04:27 UTC). Existing gosec and Trunk Semgrep jobs continue to run alongside CodeQL.
 
 ## Reporting a Vulnerability
 

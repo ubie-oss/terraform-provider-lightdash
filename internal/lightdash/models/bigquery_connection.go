@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"reflect"
 	"strings"
 )
@@ -162,9 +163,27 @@ func requiredKeyString(fields map[string]json.RawMessage, name string) (string, 
 	return value, nil
 }
 
-func (c BigqueryConnection) WithOverrides(s BigqueryConnectionOverrides) BigqueryConnection {
+func (c BigqueryConnection) UsesKeyAuthentication() bool {
+	return c.AuthenticationType == BigqueryAuthPrivateKey
+}
+
+// WithKeyAuthentication drops the workload identity federation fields only when it switches the authentication type,
+// so a key-based connection keeps them as Lightdash stored them.
+func (c BigqueryConnection) WithKeyAuthentication() BigqueryConnection {
 	c.Type = WarehouseTypeBigquery
+	if c.UsesKeyAuthentication() {
+		return c
+	}
 	c.AuthenticationType = BigqueryAuthPrivateKey
+	// A copied struct still shares the map with the original.
+	c.unmanaged = maps.Clone(c.unmanaged)
+	delete(c.unmanaged, "workloadIdentityProvider")
+	delete(c.unmanaged, "workloadIdentityAudience")
+	return c
+}
+
+func (c BigqueryConnection) WithOverrides(s BigqueryConnectionOverrides) BigqueryConnection {
+	c = c.WithKeyAuthentication()
 	c.KeyfileContents = nil
 	c.Project = s.Project
 	if s.Dataset != nil {
@@ -192,7 +211,8 @@ func (c BigqueryConnection) WithOverrides(s BigqueryConnectionOverrides) Bigquer
 }
 
 func (c BigqueryConnection) MatchesOverrides(s BigqueryConnectionOverrides) bool {
-	return c.Project == s.Project &&
+	return c.UsesKeyAuthentication() &&
+		c.Project == s.Project &&
 		optionalMatches(&c.Dataset, s.Dataset) &&
 		optionalMatches(&c.RequireUserCredentials, s.RequireUserCredentials) &&
 		optionalMatches(&c.AllowUserCredentials, s.AllowUserCredentials) &&
@@ -207,8 +227,7 @@ func optionalMatches[T comparable](got *T, want *T) bool {
 }
 
 func (c BigqueryConnection) Baseline() BigqueryConnection {
-	c.Type = WarehouseTypeBigquery
-	c.AuthenticationType = BigqueryAuthPrivateKey
+	c = c.WithKeyAuthentication()
 	c.KeyfileContents = PlaceholderServiceAccountKeyFields()
 	c.RequireUserCredentials = false
 	c.AllowUserCredentials = false

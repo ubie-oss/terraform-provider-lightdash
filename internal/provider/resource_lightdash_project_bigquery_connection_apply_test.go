@@ -81,7 +81,7 @@ func bigqueryRaw(t *testing.T, model bigqueryConnectionResourceModel) tfsdk.Stat
 func bigqueryKeyConfig(t *testing.T, keyJSON string) tfsdk.Config {
 	t.Helper()
 	model := bigqueryApplyModel()
-	model.ServiceAccountKeyWO = types.StringValue(keyJSON)
+	model.ServiceAccountKey = types.StringValue(keyJSON)
 	state := bigqueryRaw(t, model)
 	return tfsdk.Config(state)
 }

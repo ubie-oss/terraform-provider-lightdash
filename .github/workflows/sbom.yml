@@ -16,12 +16,9 @@
 name: SBOM
 
 on:
+  # Required checks must report on every pull request. Path filters skip the
+  # workflow, which leaves govulncheck and Generate and scan SBOM pending.
   pull_request:
-    paths:
-      - "**/*.go"
-      - "**/go.mod"
-      - "**/go.sum"
-      - .github/workflows/sbom.yml
   push:
     branches:
       - main

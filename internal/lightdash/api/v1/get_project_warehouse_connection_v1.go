@@ -79,8 +79,5 @@ func GetProjectWarehouseConnectionV1(c *api.Client, projectUUID string) (*models
 	if err := json.Unmarshal(raw, &connection); err != nil {
 		return nil, fmt.Errorf("error unmarshaling BigQuery warehouse connection: %w", err)
 	}
-	if connection.AuthenticationType != models.BigqueryAuthPrivateKey {
-		return nil, fmt.Errorf("project (%s) warehouse connection uses %q authentication, not %q; this resource manages only key-based connections", projectUUID, connection.AuthenticationType, models.BigqueryAuthPrivateKey)
-	}
 	return &connection, nil
 }
