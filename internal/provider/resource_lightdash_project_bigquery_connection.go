@@ -20,10 +20,12 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -41,11 +43,12 @@ import (
 const bigqueryServiceAccountKeyAttr = "service_account_key"
 
 var (
-	_ resource.Resource                 = &bigqueryConnectionResource{}
-	_ resource.ResourceWithConfigure    = &bigqueryConnectionResource{}
-	_ resource.ResourceWithImportState  = &bigqueryConnectionResource{}
-	_ resource.ResourceWithModifyPlan   = &bigqueryConnectionResource{}
-	_ resource.ResourceWithUpgradeState = &bigqueryConnectionResource{}
+	_ resource.Resource                   = &bigqueryConnectionResource{}
+	_ resource.ResourceWithConfigure      = &bigqueryConnectionResource{}
+	_ resource.ResourceWithImportState    = &bigqueryConnectionResource{}
+	_ resource.ResourceWithModifyPlan     = &bigqueryConnectionResource{}
+	_ resource.ResourceWithUpgradeState   = &bigqueryConnectionResource{}
+	_ resource.ResourceWithValidateConfig = &bigqueryConnectionResource{}
 )
 
 func NewProjectBigqueryConnectionResource() resource.Resource {
@@ -75,6 +78,7 @@ type bigqueryConnectionResourceModel struct {
 	ServiceAccountKeyID types.String `tfsdk:"service_account_key_id"`
 	ClientEmail         types.String `tfsdk:"client_email"`
 	DeletionProtection  types.Bool   `tfsdk:"deletion_protection"`
+	Authoritative       types.Bool   `tfsdk:"authoritative"`
 }
 
 func (r *bigqueryConnectionResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -196,6 +200,12 @@ func (r *bigqueryConnectionResource) Schema(ctx context.Context, req resource.Sc
 				Required:            true,
 				MarkdownDescription: "When set to `true`, Terraform refuses to remove the connection from state. Imported connections default to `true`. Destroy never deletes the connection in Lightdash.",
 			},
+			"authoritative": schema.BoolAttribute{
+				Optional:            true,
+				Computed:            true,
+				Default:             booldefault.StaticBool(false),
+				MarkdownDescription: "When set to `true`, Terraform is the only source of truth for the connection. Every optional setting must be set, so a change made in the Lightdash UI shows as drift and apply overwrites it. A connection switched to SSO, ADC, or workload identity authentication in Lightdash is switched back to the service account key on the next apply, instead of failing refresh. Defaults to `false`.",
+			},
 		},
 	}
 }
@@ -286,11 +296,19 @@ func (r *bigqueryConnectionResource) Create(ctx context.Context, req resource.Cr
 		return
 	}
 
-	existing, err := r.service.GetIfExists(plan.ProjectUUID.ValueString())
+	// Create refuses every connection that does not use a key, so it reads one even when authoritative is false.
+	existing, err := r.service.GetIfExists(plan.ProjectUUID.ValueString(), true)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error creating BigQuery connection",
 			fmt.Sprintf("Could not read the current warehouse connection of project %s: %s", plan.ProjectUUID.ValueString(), err.Error()),
+		)
+		return
+	}
+	if existing != nil && !existing.UsesKeyAuthentication() {
+		resp.Diagnostics.AddError(
+			"BigQuery connection already exists",
+			fmt.Sprintf("Project %s already has a warehouse connection that uses %q authentication, and import accepts only a connection that uses a service account key. Switch the connection to a service account key in Lightdash, and then run `terraform import` for lightdash_project_bigquery_connection with this project UUID.", plan.ProjectUUID.ValueString(), existing.AuthenticationType),
 		)
 		return
 	}
@@ -325,7 +343,11 @@ func (r *bigqueryConnectionResource) Read(ctx context.Context, req resource.Read
 		return
 	}
 
-	connection, err := r.service.GetIfExists(state.ProjectUUID.ValueString())
+	if state.Authoritative.IsNull() {
+		state.Authoritative = types.BoolValue(false)
+	}
+
+	connection, err := r.service.GetIfExists(state.ProjectUUID.ValueString(), state.Authoritative.ValueBool())
 	if errors.Is(err, api.ErrNotFound) {
 		resp.State.RemoveResource(ctx)
 		return
@@ -333,15 +355,16 @@ func (r *bigqueryConnectionResource) Read(ctx context.Context, req resource.Read
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading BigQuery connection",
-			fmt.Sprintf("Could not read the warehouse connection of project %s: %s", state.ProjectUUID.ValueString(), err.Error()),
+			fmt.Sprintf("Could not read the warehouse connection of project %s: %s%s", state.ProjectUUID.ValueString(), err.Error(), nonKeyRecovery(err)),
 		)
 		return
 	}
 
-	if connection == nil {
-		state.forgetKeySoNextPlanUploadsIt()
-	} else {
+	if connection != nil {
 		state.applyConnection(connection)
+	}
+	if connection == nil || !connection.UsesKeyAuthentication() {
+		state.forgetKeySoNextPlanUploadsIt()
 	}
 	state.ID = state.ProjectUUID
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
@@ -361,17 +384,17 @@ func (r *bigqueryConnectionResource) Update(ctx context.Context, req resource.Up
 		return
 	}
 
-	current, err := r.service.GetIfExists(plan.ProjectUUID.ValueString())
+	current, err := r.service.GetIfExists(plan.ProjectUUID.ValueString(), plan.Authoritative.ValueBool())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error saving BigQuery connection",
-			fmt.Sprintf("Could not read the current warehouse connection of project %s: %s", plan.ProjectUUID.ValueString(), err.Error()),
+			fmt.Sprintf("Could not read the current warehouse connection of project %s: %s%s", plan.ProjectUUID.ValueString(), err.Error(), nonKeyRecovery(err)),
 		)
 		return
 	}
 
 	var upload *models.ServiceAccountKey
-	if current == nil || key.KeyID != state.ServiceAccountKeyID.ValueString() {
+	if current == nil || !current.UsesKeyAuthentication() || key.KeyID != state.ServiceAccountKeyID.ValueString() {
 		upload = key
 	}
 
@@ -407,7 +430,7 @@ func (r *bigqueryConnectionResource) Delete(ctx context.Context, req resource.De
 		return
 	}
 
-	err := r.service.ResetWithoutTest(state.ProjectUUID.ValueString())
+	err := r.service.ResetWithoutTest(state.ProjectUUID.ValueString(), state.Authoritative.ValueBool())
 	if errors.Is(err, api.ErrNotFound) {
 		return
 	}
@@ -439,11 +462,16 @@ func (r *bigqueryConnectionResource) ImportState(ctx context.Context, req resour
 		return
 	}
 
-	connection, err := r.service.GetIfExists(projectUUID)
+	connection, err := r.service.GetIfExists(projectUUID, false)
 	if err != nil {
+		recovery := ""
+		var nonKey *services.NonKeyAuthenticationError
+		if errors.As(err, &nonKey) {
+			recovery = ". Switch the connection to a service account key in Lightdash, and then import again."
+		}
 		resp.Diagnostics.AddError(
 			"Error importing BigQuery connection",
-			fmt.Sprintf("Could not read the warehouse connection of project %s: %s", projectUUID, err.Error()),
+			fmt.Sprintf("Could not read the warehouse connection of project %s: %s%s", projectUUID, err.Error(), recovery),
 		)
 		return
 	}
@@ -457,6 +485,46 @@ func (r *bigqueryConnectionResource) ImportState(ctx context.Context, req resour
 
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_uuid"), projectUUID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("deletion_protection"), true)...)
+}
+
+// Only the settings Lightdash stores as optional need checking here. Unknown values are set later, so they pass.
+func (r *bigqueryConnectionResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config bigqueryConnectionResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() || !config.Authoritative.ValueBool() {
+		return
+	}
+
+	settings := []struct {
+		name  string
+		value attr.Value
+	}{
+		{"dataset", config.Dataset},
+		{"location", config.Location},
+		{"require_user_credentials", config.RequireUserCredentials},
+		{"allow_user_credentials", config.AllowUserCredentials},
+		{"timeout_seconds", config.TimeoutSeconds},
+		{"priority", config.Priority},
+		{"maximum_bytes_billed", config.MaximumBytesBilled},
+	}
+	for _, setting := range settings {
+		if setting.value.IsNull() {
+			resp.Diagnostics.AddAttributeError(
+				path.Root(setting.name),
+				"Missing setting for an authoritative connection",
+				fmt.Sprintf("Set %s, or set authoritative to false. When authoritative is true, every setting must be in the configuration, so that Terraform overwrites changes made in the Lightdash UI.", setting.name),
+			)
+		}
+	}
+}
+
+// Refresh reads authoritative from state, so turning it on in the configuration takes effect only after an apply.
+func nonKeyRecovery(err error) string {
+	var nonKey *services.NonKeyAuthenticationError
+	if !errors.As(err, &nonKey) {
+		return ""
+	}
+	return ". To replace this authentication with the service account key, set authoritative to true with every setting it requires, and then run `terraform apply -refresh=false` once. Otherwise, switch the connection back to a key in Lightdash, or remove the resource from state."
 }
 
 // Terraform rejects a result that differs from a known planned value, and that error would come after the save.
@@ -488,7 +556,7 @@ func (r *bigqueryConnectionResource) save(projectUUID string, current *models.Bi
 		return nil, diags
 	}
 
-	saved, err := r.service.GetIfExists(projectUUID)
+	saved, err := r.service.GetIfExists(projectUUID, false)
 	if err != nil {
 		diags.AddError(
 			"Error reading BigQuery connection",

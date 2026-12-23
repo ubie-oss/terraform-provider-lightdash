@@ -132,7 +132,7 @@ func (d *projectBigqueryConnectionDataSource) Read(ctx context.Context, req data
 	}
 
 	projectUUID := state.ProjectUUID.ValueString()
-	connection, err := services.NewProjectBigqueryConnectionService(d.client).GetIfExists(projectUUID)
+	connection, err := services.NewProjectBigqueryConnectionService(d.client).GetIfExists(projectUUID, false)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to read BigQuery connection",

@@ -318,6 +318,7 @@ func TestBigqueryConnectionMatchesOverrides(t *testing.T) {
 	timeout := int64(120)
 	connection := BigqueryConnection{
 		Type:                   WarehouseTypeBigquery,
+		AuthenticationType:     BigqueryAuthPrivateKey,
 		Project:                "my-gcp",
 		Dataset:                "analytics",
 		Location:               &location,
@@ -363,6 +364,49 @@ func TestBigqueryConnectionMatchesOverrides(t *testing.T) {
 				t.Fatalf("MatchesOverrides() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+
+	sso := connection
+	sso.AuthenticationType = "sso"
+	if sso.MatchesOverrides(BigqueryConnectionOverrides{Project: "my-gcp"}) {
+		t.Fatal("a connection that does not use a key must not match, so a save replaces its authentication")
+	}
+}
+
+func TestBigqueryConnectionWithKeyAuthentication_dropsWorkloadIdentityFields(t *testing.T) {
+	var connection BigqueryConnection
+	if err := json.Unmarshal([]byte(`{"type":"bigquery","authenticationType":"workload_identity_federation","project":"my-gcp","dataset":"analytics",
+		"workloadIdentityProvider":"projects/1/locations/global/workloadIdentityPools/p/providers/x","workloadIdentityAudience":"aud","retries":3}`), &connection); err != nil {
+		t.Fatal(err)
+	}
+
+	converted := connection.WithKeyAuthentication()
+	body, err := json.Marshal(converted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(body, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if fields["authenticationType"] != BigqueryAuthPrivateKey {
+		t.Fatalf("authenticationType = %v, want %q", fields["authenticationType"], BigqueryAuthPrivateKey)
+	}
+	for _, name := range []string{"workloadIdentityProvider", "workloadIdentityAudience"} {
+		if _, ok := fields[name]; ok {
+			t.Fatalf("%s must be dropped: %s", name, body)
+		}
+	}
+	if fields["retries"] != float64(3) {
+		t.Fatalf("other unmanaged fields must be kept: %s", body)
+	}
+
+	original, err := json.Marshal(connection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(original), "workloadIdentityProvider") {
+		t.Fatalf("the original connection must not change: %s", original)
 	}
 }
 
