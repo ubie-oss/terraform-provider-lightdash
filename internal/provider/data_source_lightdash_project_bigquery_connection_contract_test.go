@@ -73,7 +73,7 @@ func TestContractBigqueryConnectionDataSourceReadsManagedSettings(t *testing.T) 
 					resource.TestCheckResourceAttr(bqDataSourceAddress, "timeout_seconds", "300"),
 					resource.TestCheckResourceAttr(bqDataSourceAddress, "priority", "batch"),
 					resource.TestCheckResourceAttr(bqDataSourceAddress, "maximum_bytes_billed", "1000000000"),
-					resource.TestCheckNoResourceAttr(bqDataSourceAddress, "service_account_key_wo"),
+					resource.TestCheckNoResourceAttr(bqDataSourceAddress, "service_account_key"),
 					resource.TestCheckNoResourceAttr(bqDataSourceAddress, "service_account_key_id"),
 					resource.TestCheckNoResourceAttr(bqDataSourceAddress, "client_email"),
 				),

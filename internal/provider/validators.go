@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/ubie-oss/terraform-provider-lightdash/internal/lightdash/models"
@@ -60,6 +61,59 @@ func (v ValidateNonEmptyString) ValidateString(ctx context.Context, req validato
 			fmt.Sprintf("String cannot be empty. Got: %q", req.ConfigValue.ValueString()),
 		)
 		return
+	}
+}
+
+// ValidateLowercase rejects uppercase letters in a UUID. Lightdash returns UUIDs in lowercase, so another
+// spelling would show a diff on every plan.
+type ValidateLowercase struct{}
+
+func (v ValidateLowercase) Description(ctx context.Context) string {
+	return "must be lowercase"
+}
+
+func (v ValidateLowercase) MarkdownDescription(ctx context.Context) string {
+	return "must be lowercase"
+}
+
+func (v ValidateLowercase) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	value := req.ConfigValue.ValueString()
+	if lower := strings.ToLower(value); lower != value {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Invalid UUID",
+			fmt.Sprintf("Lightdash returns UUIDs in lowercase. Use %q instead of %q.", lower, value),
+		)
+	}
+}
+
+// ValidateTimestamp accepts an RFC 3339 timestamp no more precise than a millisecond.
+type ValidateTimestamp struct{}
+
+const timestampDescription = "must be an RFC 3339 timestamp no more precise than a millisecond"
+
+func (v ValidateTimestamp) Description(ctx context.Context) string {
+	return timestampDescription
+}
+
+func (v ValidateTimestamp) MarkdownDescription(ctx context.Context) string {
+	return timestampDescription
+}
+
+func (v ValidateTimestamp) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	summary := fmt.Sprintf("Invalid %s", req.Path)
+	timestamp, err := time.Parse(time.RFC3339, req.ConfigValue.ValueString())
+	switch {
+	case err != nil:
+		resp.Diagnostics.AddAttributeError(req.Path, summary, fmt.Sprintf("%s must be an RFC 3339 timestamp such as 2027-01-01T00:00:00Z: %s", req.Path, err))
+	case timestamp.Nanosecond()%int(time.Millisecond) != 0:
+		resp.Diagnostics.AddAttributeError(req.Path, summary, fmt.Sprintf("%s must not be more precise than a millisecond, because Lightdash drops the rest.", req.Path))
 	}
 }
 

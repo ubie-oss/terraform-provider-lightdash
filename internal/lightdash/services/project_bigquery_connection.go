@@ -44,13 +44,27 @@ type resetConnection struct {
 
 var ErrNoConnectionToReset = errors.New("project has no warehouse connection to reset")
 
-func (s *ProjectBigqueryConnectionService) GetIfExists(projectUUID string) (*models.BigqueryConnection, error) {
+type NonKeyAuthenticationError struct {
+	ProjectUUID        string
+	AuthenticationType string
+}
+
+func (e *NonKeyAuthenticationError) Error() string {
+	return fmt.Sprintf("project (%s) warehouse connection uses %q authentication, not %q; the provider manages only key-based connections", e.ProjectUUID, e.AuthenticationType, models.BigqueryAuthPrivateKey)
+}
+
+// GetIfExists returns nil when the project has no connection. It returns a NonKeyAuthenticationError for a connection
+// that does not use a key, unless authoritative is true, because an authoritative resource replaces the authentication.
+func (s *ProjectBigqueryConnectionService) GetIfExists(projectUUID string, authoritative bool) (*models.BigqueryConnection, error) {
 	connection, err := apiv1.GetProjectWarehouseConnectionV1(s.client, projectUUID)
 	if errors.Is(err, apiv1.ErrNoWarehouseConnection) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to get warehouse connection of project (%s): %w", projectUUID, err)
+	}
+	if !authoritative && !connection.UsesKeyAuthentication() {
+		return nil, &NonKeyAuthenticationError{ProjectUUID: projectUUID, AuthenticationType: connection.AuthenticationType}
 	}
 	return connection, nil
 }
@@ -65,8 +79,9 @@ func (s *ProjectBigqueryConnectionService) Save(projectUUID string, connection m
 	return nil
 }
 
-func (s *ProjectBigqueryConnectionService) ResetWithoutTest(projectUUID string) error {
-	current, err := s.GetIfExists(projectUUID)
+// ResetWithoutTest refuses a connection that does not use a key unless authoritative is true.
+func (s *ProjectBigqueryConnectionService) ResetWithoutTest(projectUUID string, authoritative bool) error {
+	current, err := s.GetIfExists(projectUUID, authoritative)
 	if err != nil {
 		return err
 	}

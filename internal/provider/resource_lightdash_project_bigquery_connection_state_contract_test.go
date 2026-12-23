@@ -49,7 +49,7 @@ resource "lightdash_project_bigquery_connection" "test" {
   dataset                  = "analytics"
   require_user_credentials = false
   allow_user_credentials   = false
-  service_account_key_wo   = %q
+  service_account_key      = %q
   timeout_seconds          = 300
   priority                 = "batch"
   maximum_bytes_billed     = %d

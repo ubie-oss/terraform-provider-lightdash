@@ -170,7 +170,7 @@ resource "lightdash_project_bigquery_connection" "test" {
   dataset                  = %q
   require_user_credentials = false
   allow_user_credentials   = false
-  service_account_key_wo   = %q
+  service_account_key      = %q
   deletion_protection      = false
 }
 `, contractProjectUUID, dataset, keyJSON)
@@ -248,7 +248,7 @@ func TestContractBigqueryConnectionOmittedDatasetAndFlagsUseCreateDefaults(t *te
 resource "lightdash_project_bigquery_connection" "test" {
   project_uuid           = %q
   gcp_project            = "my-gcp"
-  service_account_key_wo = %q
+  service_account_key    = %q
   deletion_protection    = false
 }
 `, contractProjectUUID, bigqueryTestKeyJSON)

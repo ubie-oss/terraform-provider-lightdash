@@ -267,6 +267,22 @@ func stringSliceToStringList(ctx context.Context, values []string) (types.List, 
 	return types.ListValueFrom(ctx, types.StringType, elems)
 }
 
+// knownStrings returns the values of a set whose elements are all known.
+func knownStrings(set types.Set) ([]string, bool) {
+	if set.IsNull() || set.IsUnknown() {
+		return nil, false
+	}
+	values := make([]string, 0, len(set.Elements()))
+	for _, element := range set.Elements() {
+		value, ok := element.(types.String)
+		if !ok || value.IsUnknown() || value.IsNull() {
+			return nil, false
+		}
+		values = append(values, value.ValueString())
+	}
+	return values, true
+}
+
 // isKnownEmptySet reports whether set is a known set with no elements.
 func isKnownEmptySet(set types.Set) bool {
 	return !set.IsNull() && !set.IsUnknown() && len(set.Elements()) == 0

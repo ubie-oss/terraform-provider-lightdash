@@ -83,31 +83,28 @@ func TestGetProjectWarehouseConnectionV1_missingConnectionReturnsSentinel(t *tes
 	}
 }
 
-func TestGetProjectWarehouseConnectionV1_rejectsNonKeyAuthentication(t *testing.T) {
+// The service decides what to do with another authentication type, so the API client returns the connection.
+func TestGetProjectWarehouseConnectionV1_returnsNonKeyAuthentication(t *testing.T) {
 	for _, authType := range []string{"sso", "adc", "workload_identity_federation"} {
 		t.Run(authType, func(t *testing.T) {
-			client := newWarehouseTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = io.WriteString(w, `{"status":"ok","results":{"warehouseConnection":{"type":"bigquery","authenticationType":"`+authType+`","project":"my-gcp","dataset":"analytics"}}}`)
-			})
+			client := newCannedWarehouseClient(t, `{"status":"ok","results":{"warehouseConnection":{"type":"bigquery","authenticationType":"`+authType+`","project":"my-gcp","dataset":"analytics"}}}`)
 
-			if _, err := GetProjectWarehouseConnectionV1(client, whProjectUUID); err == nil {
-				t.Fatalf("expected error for %s authentication, so a save cannot replace it with a key", authType)
+			connection, err := GetProjectWarehouseConnectionV1(client, whProjectUUID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if connection.AuthenticationType != authType {
+				t.Fatalf("authenticationType = %q, want %q", connection.AuthenticationType, authType)
 			}
 		})
 	}
 }
 
 func TestGetProjectWarehouseConnectionV1_rejectsOrganizationCredentials(t *testing.T) {
-	host := "https://lightdash.test"
-	token := "test-token"
-	client, err := api.NewClient(&host, &token, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client.HTTPClient.Transport = cannedResponse(`{"status":"ok","results":{"organizationWarehouseCredentialsUuid":"org-credentials-uuid",
+	client := newCannedWarehouseClient(t, `{"status":"ok","results":{"organizationWarehouseCredentialsUuid":"org-credentials-uuid",
 		"warehouseConnection":{"type":"bigquery","authenticationType":"private_key","project":"my-gcp","dataset":"analytics"}}}`)
 
-	_, err = GetProjectWarehouseConnectionV1(client, whProjectUUID)
+	_, err := GetProjectWarehouseConnectionV1(client, whProjectUUID)
 	if err == nil || !strings.Contains(err.Error(), "organization warehouse credentials") {
 		t.Fatalf("err = %v, want an error about organization warehouse credentials", err)
 	}
@@ -117,4 +114,16 @@ type cannedResponse string
 
 func (c cannedResponse) RoundTrip(*http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(c)))}, nil
+}
+
+func newCannedWarehouseClient(t *testing.T, body string) *api.Client {
+	t.Helper()
+	host := "https://lightdash.test"
+	token := "test-token"
+	client, err := api.NewClient(&host, &token, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.HTTPClient.Transport = cannedResponse(body)
+	return client
 }
