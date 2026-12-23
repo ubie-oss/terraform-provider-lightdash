@@ -471,10 +471,6 @@ func TestContractServiceAccountImportCannotRecoverToken(t *testing.T) {
 	skipInAcceptanceMode(t)
 	f := newServiceAccountFake(t)
 	config := serviceAccountContractConfig(f, projectScopedServiceAccountBody("reporting-bot", "2099-01-01T00:00:00Z", "viewer"))
-	importID := func(s *terraform.State) (string, error) {
-		return s.RootModule().Resources[saContractResource].Primary.Attributes["id"], nil
-	}
-
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
@@ -483,15 +479,13 @@ func TestContractServiceAccountImportCannotRecoverToken(t *testing.T) {
 				Config:                  config,
 				ResourceName:            saContractResource,
 				ImportState:             true,
-				ImportStateIdFunc:       importID,
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"token", "deletion_protection"},
 			},
 			{
-				Config:            config,
-				ResourceName:      saContractResource,
-				ImportState:       true,
-				ImportStateIdFunc: importID,
+				Config:       config,
+				ResourceName: saContractResource,
+				ImportState:  true,
 				ImportStateCheck: func(states []*terraform.InstanceState) error {
 					attributes := states[0].Attributes
 					if attributes["token"] != "" || attributes["deletion_protection"] != "true" {
@@ -639,6 +633,10 @@ func TestContractServiceAccountRejectsInvalidConfigAtPlan(t *testing.T) {
 			body: `scopes = ["system:viewer"]
   expires_at = "2027-01-01 00:00:00"`,
 			want: `must\s+be\s+an\s+RFC\s+3339\s+timestamp`,
+		},
+		"uppercase role_uuid": {
+			body: `role_uuid = "66666666-6666-4666-8666-66666666666A"`,
+			want: `UUIDs\s+in\s+lowercase`,
 		},
 	}
 

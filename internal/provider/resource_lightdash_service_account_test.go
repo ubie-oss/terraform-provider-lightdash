@@ -19,22 +19,13 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-func TestExtractServiceAccountResourceID(t *testing.T) {
+func TestExtractServiceAccountResourceIDInvalid(t *testing.T) {
 	t.Parallel()
 
-	organizationUUID, serviceAccountUUID, err := extractServiceAccountResourceID(serviceAccountResourceID("org-uuid", "sa-uuid"))
-	if err != nil {
-		t.Fatalf("extractServiceAccountResourceID: %v", err)
-	}
-	if organizationUUID != "org-uuid" || serviceAccountUUID != "sa-uuid" {
-		t.Errorf("got %q and %q", organizationUUID, serviceAccountUUID)
-	}
-
 	for _, id := range []string{"sa-uuid", "organizations/org-uuid/service-accounts/sa-uuid", "organizations//service_accounts/sa-uuid"} {
-		if _, _, err := extractServiceAccountResourceID(id); err == nil {
+		if _, err := extractServiceAccountResourceID(id); err == nil {
 			t.Errorf("expected an error for %q", id)
 		}
 	}
@@ -92,9 +83,6 @@ func TestAccServiceAccountResource_lifecycle(t *testing.T) {
 				ImportState:             true,
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"token", "deletion_protection"},
-				ImportStateIdFunc: func(state *terraform.State) (string, error) {
-					return state.RootModule().Resources[name].Primary.Attributes["id"], nil
-				},
 			},
 		},
 	})

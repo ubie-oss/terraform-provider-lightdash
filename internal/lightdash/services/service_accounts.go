@@ -46,7 +46,6 @@ func (s *ServiceAccountsService) Create(account models.ServiceAccount) (*models.
 		return nil, fmt.Errorf("failed to create service account %q: %w", account.Description, err)
 	}
 	result := toServiceAccountModel(*created, account.ProjectAccess)
-	result.Token = created.Token
 	return &result, nil
 }
 
@@ -100,6 +99,7 @@ func toServiceAccountModel(account apiv1.ServiceAccountV1, projectAccess []model
 		Description:      account.Description,
 		ExpiresAt:        account.ExpiresAt,
 		ProjectAccess:    projectAccess,
+		Token:            account.Token,
 	}
 	if account.RoleUUID != nil && *account.RoleUUID != "" {
 		result.RoleUUID = *account.RoleUUID
@@ -112,11 +112,7 @@ func toServiceAccountModel(account apiv1.ServiceAccountV1, projectAccess []model
 func toServiceAccountProjectAccessV1(grants []models.ServiceAccountProjectAccess) []apiv1.ServiceAccountProjectAccessV1 {
 	result := make([]apiv1.ServiceAccountProjectAccessV1, 0, len(grants))
 	for _, grant := range grants {
-		result = append(result, apiv1.ServiceAccountProjectAccessV1{
-			ProjectUUID: grant.ProjectUUID,
-			Role:        grant.Role,
-			RoleUUID:    grant.RoleUUID,
-		})
+		result = append(result, apiv1.ServiceAccountProjectAccessV1(grant))
 	}
 	return result
 }
@@ -124,11 +120,7 @@ func toServiceAccountProjectAccessV1(grants []models.ServiceAccountProjectAccess
 func fromServiceAccountProjectAccessV1(grants []apiv1.ServiceAccountProjectAccessV1) []models.ServiceAccountProjectAccess {
 	result := make([]models.ServiceAccountProjectAccess, 0, len(grants))
 	for _, grant := range grants {
-		result = append(result, models.ServiceAccountProjectAccess{
-			ProjectUUID: grant.ProjectUUID,
-			Role:        grant.Role,
-			RoleUUID:    grant.RoleUUID,
-		})
+		result = append(result, models.ServiceAccountProjectAccess(grant))
 	}
 	return result
 }

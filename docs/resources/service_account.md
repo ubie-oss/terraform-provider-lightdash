@@ -3,7 +3,7 @@
 page_title: "lightdash_service_account Resource - lightdash"
 subcategory: ""
 description: |-
-  Manages a Lightdash service account, a non-human principal whose ldsvc_... token authenticates to the Lightdash API. Service accounts require a licensed Lightdash instance and a provider API token with permission to manage the organization.
+  Manages a Lightdash service account, a non-human principal whose ldsvc_... token authenticates to the Lightdash API. Service accounts require a licensed Lightdash instance and a provider API token with permission to manage the organization. Lightdash must also accept API key authentication on the endpoints that create and delete service accounts. Lightdash 0.3167.0 accepts only a browser session on them, so create and destroy fail there with status 401.
   Set exactly one of scopes or role_uuid. Use organization scopes or a custom organization role (role_uuid) for organization-wide access. For access to specific projects only, set scopes = ["system:member"] (cannot be combined with other scopes) and specify at least one entry in project_access.
   Changes to description, scopes, role_uuid, and project_access update the account in place and keep its token. Lightdash sets expires_at only on creation, so adding, removing, or changing expires_at to a different instant replaces the account and its token. To rotate the token, replace the resource (for example, with terraform apply -replace). Because replacement destroys the old account, deletion_protection must be false in state beforehand (apply deletion_protection = false first if it is currently true). Use lifecycle { create_before_destroy = true } to keep the old token working until the new one is created.
   Terraform stores token in state as a sensitive attribute, similar to client_secret on lightdash_oauth_application. To write it to a secret store, pass it to a write-only argument such as secret_data_wo on google_secret_manager_secret_version and increment its version argument when the token is replaced.
@@ -13,7 +13,7 @@ description: |-
 
 # lightdash_service_account (Resource)
 
-Manages a Lightdash service account, a non-human principal whose `ldsvc_...` token authenticates to the Lightdash API. Service accounts require a licensed Lightdash instance and a provider API token with permission to manage the organization.
+Manages a Lightdash service account, a non-human principal whose `ldsvc_...` token authenticates to the Lightdash API. Service accounts require a licensed Lightdash instance and a provider API token with permission to manage the organization. Lightdash must also accept API key authentication on the endpoints that create and delete service accounts. Lightdash 0.3167.0 accepts only a browser session on them, so create and destroy fail there with status 401.
 
 Set exactly one of `scopes` or `role_uuid`. Use organization scopes or a custom organization role (`role_uuid`) for organization-wide access. For access to specific projects only, set `scopes = ["system:member"]` (cannot be combined with other scopes) and specify at least one entry in `project_access`.
 
@@ -70,7 +70,7 @@ resource "google_secret_manager_secret_version" "reporting_bot_token" {
 
 ### Optional
 
-- `expires_at` (String) Token expiration time as an RFC 3339 timestamp (for example, `2027-01-01T00:00:00Z`). Omit for a token that never expires. Adding, removing, or changing this value to a different instant replaces the service account and its token.
+- `expires_at` (String) Token expiration time as an RFC 3339 timestamp (for example, `2027-01-01T00:00:00Z`), no more precise than a millisecond. Omit for a token that never expires. Adding, removing, or changing this value to a different instant replaces the service account and its token.
 - `project_access` (Attributes Set) Project-level access grants for the service account. Required (with at least one entry) when `scopes = ["system:member"]`, and cannot be set otherwise. Each `project_uuid` must be unique. Updates replace all project grants. (see [below for nested schema](#nestedatt--project_access))
 - `role_uuid` (String) The UUID of a custom organization role for the service account. Set exactly one of `scopes` or `role_uuid`. Cannot be used with `project_access`.
 - `scopes` (Set of String) Organization scopes for the service account. Valid values: `system:admin`, `system:developer`, `system:editor`, `system:interactive_viewer`, `system:viewer`, `system:member`, `org:admin`, `org:edit`, `org:read`. Set exactly one of `scopes` or `role_uuid`. `system:member` cannot be combined with other scopes and requires `project_access`. `scim:manage` is not supported.

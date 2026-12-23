@@ -31,6 +31,7 @@ var resourceIDCodecs = []resourceIDCodec{
 	{"project role group", getProjectRoleGroupResourceId, extractProjectRoleGroupResourceId},
 	{"organization group", getGroupResourceId, extractGroupResourceId},
 	{"project upstream", getProjectUpstreamResourceId, extractProjectUpstreamResourceId},
+	{"service account", serviceAccountResourceID, extractServiceAccountResourceID},
 }
 
 // TestResourceIDCodecs_roundTripValidSegments checks that every ID built from

@@ -1,4 +1,4 @@
-Manages a Lightdash service account, a non-human principal whose `ldsvc_...` token authenticates to the Lightdash API. Service accounts require a licensed Lightdash instance and a provider API token with permission to manage the organization.
+Manages a Lightdash service account, a non-human principal whose `ldsvc_...` token authenticates to the Lightdash API. Service accounts require a licensed Lightdash instance and a provider API token with permission to manage the organization. Lightdash must also accept API key authentication on the endpoints that create and delete service accounts. Lightdash 0.3167.0 accepts only a browser session on them, so create and destroy fail there with status 401.
 
 Set exactly one of `scopes` or `role_uuid`. Use organization scopes or a custom organization role (`role_uuid`) for organization-wide access. For access to specific projects only, set `scopes = ["system:member"]` (cannot be combined with other scopes) and specify at least one entry in `project_access`.
 

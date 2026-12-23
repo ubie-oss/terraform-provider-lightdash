@@ -122,8 +122,11 @@ func (r *serviceAccountResource) Schema(ctx context.Context, req resource.Schema
 				},
 			},
 			"expires_at": schema.StringAttribute{
-				MarkdownDescription: "Token expiration time as an RFC 3339 timestamp (for example, `2027-01-01T00:00:00Z`). Omit for a token that never expires. Adding, removing, or changing this value to a different instant replaces the service account and its token.",
+				MarkdownDescription: "Token expiration time as an RFC 3339 timestamp (for example, `2027-01-01T00:00:00Z`), no more precise than a millisecond. Omit for a token that never expires. Adding, removing, or changing this value to a different instant replaces the service account and its token.",
 				Optional:            true,
+				Validators: []validator.String{
+					ValidateTimestamp{},
+				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplaceIf(
 						expiresAtChanged,
@@ -140,6 +143,9 @@ func (r *serviceAccountResource) Schema(ctx context.Context, req resource.Schema
 			"role_uuid": schema.StringAttribute{
 				MarkdownDescription: "The UUID of a custom organization role for the service account. Set exactly one of `scopes` or `role_uuid`. Cannot be used with `project_access`.",
 				Optional:            true,
+				Validators: []validator.String{
+					ValidateLowercase{},
+				},
 			},
 			"project_access": schema.SetNestedAttribute{
 				MarkdownDescription: "Project-level access grants for the service account. Required (with at least one entry) when `scopes = [\"system:member\"]`, and cannot be set otherwise. Each `project_uuid` must be unique. Updates replace all project grants.",
@@ -149,6 +155,9 @@ func (r *serviceAccountResource) Schema(ctx context.Context, req resource.Schema
 						"project_uuid": schema.StringAttribute{
 							MarkdownDescription: "The UUID of the project.",
 							Required:            true,
+							Validators: []validator.String{
+								ValidateLowercase{},
+							},
 						},
 						"role": schema.StringAttribute{
 							MarkdownDescription: "The system project role: `viewer`, `interactive_viewer`, `editor`, `developer`, or `admin`. Set exactly one of `role` or `role_uuid`.",
@@ -160,6 +169,9 @@ func (r *serviceAccountResource) Schema(ctx context.Context, req resource.Schema
 						"role_uuid": schema.StringAttribute{
 							MarkdownDescription: "The UUID of a custom project role. Set exactly one of `role` or `role_uuid`.",
 							Optional:            true,
+							Validators: []validator.String{
+								ValidateLowercase{},
+							},
 						},
 					},
 				},
@@ -200,12 +212,6 @@ func (r *serviceAccountResource) ValidateConfig(ctx context.Context, req resourc
 // create or update. A value that is not known yet is checked once Terraform knows it.
 func validateServiceAccountConfig(ctx context.Context, config serviceAccountResourceModel) diag.Diagnostics {
 	var diags diag.Diagnostics
-
-	if !config.ExpiresAt.IsNull() && !config.ExpiresAt.IsUnknown() {
-		if _, err := time.Parse(time.RFC3339, config.ExpiresAt.ValueString()); err != nil {
-			diags.AddAttributeError(path.Root("expires_at"), "Invalid expires_at", fmt.Sprintf("expires_at must be an RFC 3339 timestamp such as 2027-01-01T00:00:00Z: %s", err))
-		}
-	}
 
 	if !config.Scopes.IsUnknown() && !config.RoleUUID.IsUnknown() && config.Scopes.IsNull() == config.RoleUUID.IsNull() {
 		diags.AddAttributeError(path.Root("scopes"), "Invalid permissions", "Set exactly one of scopes or role_uuid.")
@@ -258,22 +264,6 @@ func validateServiceAccountConfig(ctx context.Context, config serviceAccountReso
 		diags.AddAttributeError(path.Root("project_access"), "Duplicate project_uuid", fmt.Sprintf("The project %q appears more than once.", duplicate))
 	}
 	return diags
-}
-
-// knownStrings returns the values of a set whose elements are all known.
-func knownStrings(set types.Set) ([]string, bool) {
-	if set.IsNull() || set.IsUnknown() {
-		return nil, false
-	}
-	values := make([]string, 0, len(set.Elements()))
-	for _, element := range set.Elements() {
-		value, ok := element.(types.String)
-		if !ok || value.IsUnknown() || value.IsNull() {
-			return nil, false
-		}
-		values = append(values, value.ValueString())
-	}
-	return values, true
 }
 
 // expiresAtChanged replaces the account unless the new expires_at names the same instant as the
@@ -397,11 +387,12 @@ func (r *serviceAccountResource) Delete(ctx context.Context, req resource.Delete
 }
 
 func (r *serviceAccountResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	organizationUUID, serviceAccountUUID, err := extractServiceAccountResourceID(req.ID)
+	ids, err := extractServiceAccountResourceID(req.ID)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid import ID", err.Error())
 		return
 	}
+	organizationUUID, serviceAccountUUID := ids[0], ids[1]
 
 	account, err := r.service.Get(serviceAccountUUID)
 	if err != nil {
@@ -490,17 +481,15 @@ func setServiceAccountResourceModel(ctx context.Context, model *serviceAccountRe
 
 	model.ProjectAccess = types.SetNull(serviceAccountProjectAccessObjectType)
 	if len(account.ProjectAccess) > 0 {
-		elements := make([]attr.Value, 0, len(account.ProjectAccess))
+		grants := make([]serviceAccountProjectAccessModel, 0, len(account.ProjectAccess))
 		for _, grant := range account.ProjectAccess {
-			element, elementDiags := types.ObjectValue(serviceAccountProjectAccessObjectType.AttrTypes, map[string]attr.Value{
-				"project_uuid": types.StringValue(grant.ProjectUUID),
-				"role":         stringOrNull(grant.Role),
-				"role_uuid":    stringOrNull(grant.RoleUUID),
+			grants = append(grants, serviceAccountProjectAccessModel{
+				ProjectUUID: types.StringValue(grant.ProjectUUID),
+				Role:        stringOrNull(grant.Role),
+				RoleUUID:    stringOrNull(grant.RoleUUID),
 			})
-			diags.Append(elementDiags...)
-			elements = append(elements, element)
 		}
-		projectAccess, setDiags := types.SetValue(serviceAccountProjectAccessObjectType, elements)
+		projectAccess, setDiags := types.SetValueFrom(ctx, serviceAccountProjectAccessObjectType, grants)
 		diags.Append(setDiags...)
 		model.ProjectAccess = projectAccess
 	}
@@ -527,10 +516,10 @@ func serviceAccountResourceID(organizationUUID string, serviceAccountUUID string
 	return fmt.Sprintf("organizations/%s/service_accounts/%s", organizationUUID, serviceAccountUUID)
 }
 
-func extractServiceAccountResourceID(id string) (string, string, error) {
-	parts := strings.Split(id, "/")
-	if len(parts) != 4 || parts[0] != "organizations" || parts[2] != "service_accounts" || parts[1] == "" || parts[3] == "" {
-		return "", "", fmt.Errorf("expected organizations/<organization_uuid>/service_accounts/<uuid>, got %q", id)
+func extractServiceAccountResourceID(id string) ([]string, error) {
+	groups, err := extractStrings(id, `^organizations/([^/]+)/service_accounts/([^/]+)$`)
+	if err != nil {
+		return nil, fmt.Errorf("expected organizations/<organization_uuid>/service_accounts/<uuid>, got %q", id)
 	}
-	return parts[1], parts[3], nil
+	return groups, nil
 }

@@ -100,3 +100,52 @@ func TestValidateStringOneOf(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateLowercase(t *testing.T) {
+	cases := []struct {
+		name    string
+		value   types.String
+		wantErr bool
+	}{
+		{"lowercase", types.StringValue("abcdef12-0000-4000-8000-000000000000"), false},
+		{"null is skipped", types.StringNull(), false},
+		{"unknown is skipped", types.StringUnknown(), false},
+		{"uppercase", types.StringValue("ABCDEF12-0000-4000-8000-000000000000"), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := validator.StringResponse{}
+			ValidateLowercase{}.ValidateString(context.Background(), validator.StringRequest{
+				Path:        path.Root("role_uuid"),
+				ConfigValue: tc.value,
+			}, &resp)
+			if resp.Diagnostics.HasError() != tc.wantErr {
+				t.Fatalf("HasError = %v, want %v: %v", resp.Diagnostics.HasError(), tc.wantErr, resp.Diagnostics)
+			}
+		})
+	}
+}
+
+func TestValidateTimestamp(t *testing.T) {
+	tests := map[string]struct {
+		value   types.String
+		wantErr bool
+	}{
+		"seconds":                     {value: types.StringValue("2027-01-01T00:00:00Z")},
+		"milliseconds":                {value: types.StringValue("2027-01-01T00:00:00.123Z")},
+		"offset":                      {value: types.StringValue("2027-01-01T09:00:00+09:00")},
+		"null is skipped":             {value: types.StringNull()},
+		"unknown is skipped":          {value: types.StringUnknown()},
+		"finer than a millisecond":    {value: types.StringValue("2027-01-01T00:00:00.123456Z"), wantErr: true},
+		"without a zone is not valid": {value: types.StringValue("2027-01-01 00:00:00"), wantErr: true},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			resp := &validator.StringResponse{}
+			ValidateTimestamp{}.ValidateString(context.Background(), validator.StringRequest{Path: path.Root("expires_at"), ConfigValue: tt.value}, resp)
+			if resp.Diagnostics.HasError() != tt.wantErr {
+				t.Errorf("HasError = %v, want %v: %v", resp.Diagnostics.HasError(), tt.wantErr, resp.Diagnostics)
+			}
+		})
+	}
+}
