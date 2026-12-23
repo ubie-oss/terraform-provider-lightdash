@@ -133,11 +133,9 @@ jobs:
           cache: true
       - run: |
           go mod download
-      - run: |
-          go install github.com/securego/gosec/v2/cmd/gosec@latest
       - name: Run gosec Security Scanner
         run: |
-          gosec ./internal/...
+          go tool gosec ./internal/...
 
   # Run deadcode scanner
   deadcode:
