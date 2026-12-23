@@ -80,7 +80,7 @@ func newBigqueryServiceTestServer(t *testing.T, currentJSON string, testOK bool,
 func TestProjectBigqueryConnectionService_resetWritesBaselineWithPlaceholderKey(t *testing.T) {
 	service, calls := newBigqueryServiceTestServer(t, bqServiceCurrentConnection, true, http.StatusOK)
 
-	if err := service.ResetWithoutTest(bqServiceProjectUUID); err != nil {
+	if err := service.ResetWithoutTest(bqServiceProjectUUID, false); err != nil {
 		t.Fatalf("Reset: %v", err)
 	}
 
@@ -113,7 +113,7 @@ func TestProjectBigqueryConnectionService_resetWritesBaselineWithPlaceholderKey(
 func TestProjectBigqueryConnectionService_resetSucceedsWhenConnectionTestFails(t *testing.T) {
 	service, calls := newBigqueryServiceTestServer(t, bqServiceCurrentConnection, false, http.StatusOK)
 
-	if err := service.ResetWithoutTest(bqServiceProjectUUID); err != nil {
+	if err := service.ResetWithoutTest(bqServiceProjectUUID, false); err != nil {
 		t.Fatalf("Reset must not depend on the connection test: %v", err)
 	}
 	if (*calls)[len(*calls)-1].method != http.MethodPut {
@@ -142,7 +142,7 @@ func TestProjectBigqueryConnectionService_saveSkipsPutWhenTestFails(t *testing.T
 func TestProjectBigqueryConnectionService_resetReturnsNotFound(t *testing.T) {
 	service, _ := newBigqueryServiceTestServer(t, "", true, http.StatusNotFound)
 
-	err := service.ResetWithoutTest(bqServiceProjectUUID)
+	err := service.ResetWithoutTest(bqServiceProjectUUID, false)
 	if !errors.Is(err, api.ErrNotFound) {
 		t.Fatalf("err = %v, want api.ErrNotFound", err)
 	}
@@ -151,7 +151,7 @@ func TestProjectBigqueryConnectionService_resetReturnsNotFound(t *testing.T) {
 func TestProjectBigqueryConnectionService_getReturnsNilWhenProjectHasNoConnection(t *testing.T) {
 	service, _ := newBigqueryServiceTestServer(t, `{"status":"ok","results":{"warehouseConnection":null}}`, true, http.StatusOK)
 
-	connection, err := service.GetIfExists(bqServiceProjectUUID)
+	connection, err := service.GetIfExists(bqServiceProjectUUID, false)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestProjectBigqueryConnectionService_getReturnsNilWhenProjectHasNoConnectio
 func TestProjectBigqueryConnectionService_resetWithoutConnectionWritesNothing(t *testing.T) {
 	service, calls := newBigqueryServiceTestServer(t, `{"status":"ok","results":{"warehouseConnection":null}}`, true, http.StatusOK)
 
-	err := service.ResetWithoutTest(bqServiceProjectUUID)
+	err := service.ResetWithoutTest(bqServiceProjectUUID, false)
 	if !errors.Is(err, ErrNoConnectionToReset) {
 		t.Fatalf("err = %v, want ErrNoConnectionToReset", err)
 	}
@@ -171,5 +171,62 @@ func TestProjectBigqueryConnectionService_resetWithoutConnectionWritesNothing(t 
 		if call.method != http.MethodGet {
 			t.Fatalf("reset without a connection must only read, got %s %s", call.method, call.path)
 		}
+	}
+}
+
+type bqCannedResponse string
+
+func (c bqCannedResponse) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(c)))}, nil
+}
+
+func newBigqueryServiceCannedClient(t *testing.T, body string) *ProjectBigqueryConnectionService {
+	t.Helper()
+	host := "https://lightdash.test"
+	token := "test-token"
+	client, err := api.NewClient(&host, &token, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.HTTPClient.Transport = bqCannedResponse(body)
+	return NewProjectBigqueryConnectionService(client)
+}
+
+const bqServiceSSOConnection = `{"status":"ok","results":{"warehouseConnection":{
+	"type":"bigquery","authenticationType":"sso","project":"my-gcp","dataset":"analytics"}}}`
+
+func TestProjectBigqueryConnectionService_getIfExistsRejectsNonKeyAuthentication(t *testing.T) {
+	service := newBigqueryServiceCannedClient(t, bqServiceSSOConnection)
+
+	connection, err := service.GetIfExists(bqServiceProjectUUID, false)
+	var nonKey *NonKeyAuthenticationError
+	if !errors.As(err, &nonKey) {
+		t.Fatalf("err = %v, want NonKeyAuthenticationError", err)
+	}
+	if connection != nil {
+		t.Fatal("GetIfExists must not return a connection that does not use a key")
+	}
+	if !strings.Contains(err.Error(), `"sso" authentication`) {
+		t.Fatalf("error must name the authentication type: %v", err)
+	}
+}
+
+func TestProjectBigqueryConnectionService_getIfExistsForAuthoritativeReturnsNonKeyConnection(t *testing.T) {
+	service := newBigqueryServiceCannedClient(t, bqServiceSSOConnection)
+
+	connection, err := service.GetIfExists(bqServiceProjectUUID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if connection == nil || connection.AuthenticationType != "sso" || connection.Project != "my-gcp" {
+		t.Fatalf("connection = %+v, want the sso connection", connection)
+	}
+}
+
+func TestProjectBigqueryConnectionService_getIfExistsForAuthoritativeKeepsOtherErrors(t *testing.T) {
+	service := newBigqueryServiceCannedClient(t, `{"status":"ok","results":{"warehouseConnection":{"type":"snowflake"}}}`)
+
+	if _, err := service.GetIfExists(bqServiceProjectUUID, true); err == nil {
+		t.Fatal("another warehouse type must still fail, because overwriting it is not a key change")
 	}
 }

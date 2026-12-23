@@ -23,4 +23,8 @@ resource "lightdash_project_bigquery_connection" "example" {
   maximum_bytes_billed = 1000000000
 
   deletion_protection = true
+
+  # Terraform is the only source of truth: every setting above must be set,
+  # and changes made in the Lightdash UI are overwritten on the next apply.
+  authoritative = true
 }
